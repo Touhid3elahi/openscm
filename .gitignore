@@ -1,0 +1,23 @@
+# Java / Gradle / Maven
+target/
+build/
+.gradle/
+*.class
+# Node / Next.js
+node_modules/
+.next/
+out/
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+~$*.docx
+# Env / secrets
+.env
+*.pem
+*.key
+# Private reference docs (never commit)
+*.pdf
+docs/private/
