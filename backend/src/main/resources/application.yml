@@ -1,0 +1,57 @@
+spring:
+  application:
+    name: openscm
+  profiles:
+    default: dev
+  flyway:
+    locations: classpath:db/migration/oracle
+
+mybatis:
+  mapper-locations: classpath:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    arg-name-based-constructor-auto-mapping: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+---
+# dev: in-memory H2 in Oracle compatibility mode (no install needed)
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: jdbc:h2:mem:openscm;MODE=Oracle;DB_CLOSE_DELAY=-1;DEFAULT_NULL_ORDERING=HIGH
+    username: sa
+    password: ""
+  h2:
+    console:
+      enabled: true
+
+---
+# oracle: Oracle Database (e.g. Oracle Database Free in Docker)
+spring:
+  config:
+    activate:
+      on-profile: oracle
+  datasource:
+    url: ${DB_URL:jdbc:oracle:thin:@localhost:1521/FREEPDB1}
+    username: ${DB_USERNAME:openscm}
+    password: ${DB_PASSWORD}
+
+---
+# postgres: PostgreSQL (infra/docker-compose.yml)
+spring:
+  config:
+    activate:
+      on-profile: postgres
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/openscm}
+    username: ${DB_USERNAME:openscm}
+    password: ${DB_PASSWORD}
+  flyway:
+    locations: classpath:db/migration/postgres

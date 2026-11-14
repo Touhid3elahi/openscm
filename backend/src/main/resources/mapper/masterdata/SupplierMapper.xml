@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.openscm.masterdata.SupplierMapper">
+
+    <sql id="columns">
+        id, supplier_code, name, edi_enabled, created_at
+    </sql>
+
+    <select id="findAll" resultType="com.openscm.masterdata.Supplier">
+        SELECT <include refid="columns"/>
+          FROM supplier
+         ORDER BY supplier_code
+    </select>
+
+    <select id="findByCode" resultType="com.openscm.masterdata.Supplier">
+        SELECT <include refid="columns"/>
+          FROM supplier
+         WHERE supplier_code = #{supplierCode}
+    </select>
+</mapper>
