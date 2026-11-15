@@ -17,6 +17,8 @@ export type PurchaseOrderFormLabels = {
   supplier: string;
   plant: string;
   orderDate: string;
+  requestedDeliveryDate: string;
+  remarks: string;
   currency: string;
   totalAmount: string;
   lines: string;
@@ -66,12 +68,23 @@ function parseNumber(val: string): number {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
-function formatMoney(val: number, currency: string): string {
+function currencyDecimals(currency: string): number {
   const upper = currency.trim().toUpperCase();
-  const decimals = upper === "JPY" ? 0 : 2;
+  if (upper === "JPY" || upper === "") return 0;
+  if (upper === "USD" || upper === "EUR") return 2;
+  return 2;
+}
+
+function roundToCurrency(val: number, currency: string): number {
+  const factor = 10 ** currencyDecimals(currency);
+  return Math.round((val + Number.EPSILON) * factor) / factor;
+}
+
+function formatMoney(val: number, currency: string): string {
+  const decimals = currencyDecimals(currency);
   return val.toLocaleString(undefined, {
     minimumFractionDigits: decimals,
-    maximumFractionDigits: Math.max(decimals, 2),
+    maximumFractionDigits: decimals,
   });
 }
 
@@ -86,11 +99,13 @@ export function PurchaseOrderForm({
   const isEdit = Boolean(initialOrder);
   const isReadOnly = initialOrder?.status === "SUBMITTED";
 
+  const activeSuppliers = suppliers.filter((s) => s.active);
   const activePlants = plants.filter((p) => p.active);
   const activeItems = items.filter((i) => i.active);
 
+  const [version, setVersion] = useState(initialOrder?.version ?? 0);
   const [supplierCode, setSupplierCode] = useState(
-    initialOrder?.supplierCode ?? suppliers[0]?.supplierCode ?? "",
+    initialOrder?.supplierCode ?? activeSuppliers[0]?.supplierCode ?? "",
   );
   const [plantCode, setPlantCode] = useState(
     initialOrder?.plantCode ?? activePlants[0]?.plantCode ?? "",
@@ -98,6 +113,10 @@ export function PurchaseOrderForm({
   const [orderDate, setOrderDate] = useState(
     initialOrder?.orderDate ?? todayIso(),
   );
+  const [requestedDeliveryDate, setRequestedDeliveryDate] = useState(
+    initialOrder?.requestedDeliveryDate ?? "",
+  );
+  const [remarks, setRemarks] = useState(initialOrder?.remarks ?? "");
   const [currency, setCurrency] = useState(initialOrder?.currency ?? "JPY");
   const [lines, setLines] = useState<LineDraft[]>(() =>
     initialOrder && initialOrder.lines.length > 0
@@ -124,10 +143,13 @@ export function PurchaseOrderForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
 
-  const lineAmounts = lines.map(
-    (l) => parseNumber(l.quantity) * parseNumber(l.unitPrice),
+  const lineAmounts = lines.map((l) =>
+    roundToCurrency(parseNumber(l.quantity) * parseNumber(l.unitPrice), currency),
   );
-  const totalAmount = lineAmounts.reduce((sum, a) => sum + a, 0);
+  const totalAmount = roundToCurrency(
+    lineAmounts.reduce((sum, a) => sum + a, 0),
+    currency,
+  );
 
   function addLine() {
     setLines((prev) => [
@@ -160,9 +182,12 @@ export function PurchaseOrderForm({
     setNotice(null);
 
     const payload = {
+      ...(isEdit ? { version } : {}),
       supplierCode,
       plantCode,
       orderDate,
+      requestedDeliveryDate: requestedDeliveryDate.trim() ? requestedDeliveryDate.trim() : null,
+      remarks: remarks.trim() ? remarks.trim() : null,
       currency: currency.trim() || "JPY",
       lines: lines.map((l) => ({
         itemCode: l.itemCode,
@@ -190,19 +215,26 @@ export function PurchaseOrderForm({
       }
 
       const saved: PurchaseOrderDetail = await res.json();
+      setVersion(saved.version);
 
       if (mode === "submit") {
         const submitRes = await fetch(
           `/api/purchasing/orders/${encodeURIComponent(saved.poNo)}/submit`,
-          { method: "POST" },
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ version: saved.version }),
+          },
         );
         if (!submitRes.ok) {
           await handleErrorResponse(submitRes);
           return;
         }
+        const submitted: PurchaseOrderDetail = await submitRes.json();
+        setVersion(submitted.version);
         setNotice(labels.submittedOrder);
         if (!isEdit) {
-          router.push(`/purchasing/orders/${encodeURIComponent(saved.poNo)}`);
+          router.push(`/purchasing/orders/${encodeURIComponent(submitted.poNo)}`);
         } else {
           router.refresh();
         }
@@ -228,6 +260,10 @@ export function PurchaseOrderForm({
       if (data && typeof data === "object") {
         if ("fieldErrors" in data && data.fieldErrors && typeof data.fieldErrors === "object") {
           setFieldErrors(data.fieldErrors as Record<string, string>);
+        }
+        if ("detail" in data && typeof data.detail === "string") {
+          setErrorMsg(data.detail);
+          return;
         }
         if ("error" in data && typeof data.error === "string") {
           setErrorMsg(data.error);
@@ -314,7 +350,7 @@ export function PurchaseOrderForm({
               className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm disabled:bg-slate-100"
             >
               <option value="">{labels.selectOption}</option>
-              {suppliers.map((s) => (
+              {activeSuppliers.map((s) => (
                 <option key={s.supplierCode} value={s.supplierCode}>
                   {s.supplierCode} — {s.name}
                 </option>
@@ -362,6 +398,28 @@ export function PurchaseOrderForm({
               onChange={(e) => setCurrency(e.target.value.toUpperCase())}
               disabled={isReadOnly || submitting}
               required
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="requestedDeliveryDate">{labels.requestedDeliveryDate}</Label>
+            <Input
+              id="requestedDeliveryDate"
+              type="date"
+              value={requestedDeliveryDate}
+              onChange={(e) => setRequestedDeliveryDate(e.target.value)}
+              disabled={isReadOnly || submitting}
+            />
+          </div>
+
+          <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
+            <Label htmlFor="remarks">{labels.remarks}</Label>
+            <Input
+              id="remarks"
+              value={remarks}
+              maxLength={500}
+              onChange={(e) => setRemarks(e.target.value)}
+              disabled={isReadOnly || submitting}
             />
           </div>
         </div>

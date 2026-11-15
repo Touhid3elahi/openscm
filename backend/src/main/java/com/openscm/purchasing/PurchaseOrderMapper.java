@@ -22,9 +22,13 @@ interface PurchaseOrderMapper {
             @Param("supplierCode") String supplierCode,
             @Param("plantCode") String plantCode,
             @Param("orderDate") LocalDate orderDate,
+            @Param("requestedDeliveryDate") LocalDate requestedDeliveryDate,
+            @Param("remarks") String remarks,
             @Param("status") PurchaseOrderStatus status,
             @Param("currency") String currency,
-            @Param("totalAmount") BigDecimal totalAmount);
+            @Param("totalAmount") BigDecimal totalAmount,
+            @Param("createdBy") String createdBy,
+            @Param("updatedBy") String updatedBy);
 
     void insertLine(
             @Param("poId") long poId,
@@ -55,13 +59,21 @@ interface PurchaseOrderMapper {
 
     int updateOrder(
             @Param("id") long id,
+            @Param("version") int version,
             @Param("supplierCode") String supplierCode,
             @Param("plantCode") String plantCode,
             @Param("orderDate") LocalDate orderDate,
+            @Param("requestedDeliveryDate") LocalDate requestedDeliveryDate,
+            @Param("remarks") String remarks,
             @Param("currency") String currency,
-            @Param("totalAmount") BigDecimal totalAmount);
+            @Param("totalAmount") BigDecimal totalAmount,
+            @Param("updatedBy") String updatedBy);
 
     void deleteLinesByPoId(@Param("poId") long poId);
 
-    int updateStatus(@Param("id") long id, @Param("status") PurchaseOrderStatus status);
+    int updateStatus(
+            @Param("id") long id,
+            @Param("version") int version,
+            @Param("status") PurchaseOrderStatus status,
+            @Param("updatedBy") String updatedBy);
 }

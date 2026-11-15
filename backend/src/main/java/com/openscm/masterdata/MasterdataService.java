@@ -18,8 +18,8 @@ public class MasterdataService {
         this.itemMapper = itemMapper;
     }
 
-    public Optional<Supplier> findSupplier(String supplierCode) {
-        return supplierMapper.findByCode(supplierCode);
+    public Optional<Supplier> findActiveSupplier(String supplierCode) {
+        return supplierMapper.findByCode(supplierCode).filter(Supplier::active);
     }
 
     public Optional<Plant> findActivePlant(String plantCode) {

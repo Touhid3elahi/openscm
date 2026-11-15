@@ -3,6 +3,7 @@ export type Supplier = {
   supplierCode: string;
   name: string;
   ediEnabled: boolean;
+  active: boolean;
   createdAt: string;
 };
 
@@ -35,10 +36,14 @@ export type PurchaseOrder = {
   supplierCode: string;
   plantCode: string;
   orderDate: string;
+  requestedDeliveryDate: string | null;
+  remarks: string | null;
   status: PurchaseOrderStatus;
   currency: string;
   totalAmount: number;
   version: number;
+  createdBy: string;
+  updatedBy: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -74,6 +79,7 @@ function isSupplier(value: unknown): value is Supplier {
     && "supplierCode" in value && typeof value.supplierCode === "string"
     && "name" in value && typeof value.name === "string"
     && "ediEnabled" in value && typeof value.ediEnabled === "boolean"
+    && "active" in value && typeof value.active === "boolean"
     && "createdAt" in value && typeof value.createdAt === "string";
 }
 
@@ -153,10 +159,14 @@ function isPurchaseOrder(value: unknown): value is PurchaseOrder {
     && "supplierCode" in value && typeof value.supplierCode === "string"
     && "plantCode" in value && typeof value.plantCode === "string"
     && "orderDate" in value && typeof value.orderDate === "string"
+    && "requestedDeliveryDate" in value && (value.requestedDeliveryDate === null || typeof value.requestedDeliveryDate === "string")
+    && "remarks" in value && (value.remarks === null || typeof value.remarks === "string")
     && "status" in value && isPurchaseOrderStatus(value.status)
     && "currency" in value && typeof value.currency === "string"
     && "totalAmount" in value && typeof value.totalAmount === "number"
     && "version" in value && typeof value.version === "number"
+    && "createdBy" in value && typeof value.createdBy === "string"
+    && "updatedBy" in value && typeof value.updatedBy === "string"
     && "createdAt" in value && typeof value.createdAt === "string"
     && "updatedAt" in value && typeof value.updatedAt === "string";
 }

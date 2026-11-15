@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
@@ -48,8 +49,10 @@ class PurchasingExceptionHandler {
     }
 
     @ExceptionHandler(InvalidPurchaseOrderStateException.class)
-    ResponseEntity<ConflictErrorResponse> handleInvalidState(InvalidPurchaseOrderStateException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(new ConflictErrorResponse(ex.getMessage(), ex.getCode()));
+    ProblemDetail handleInvalidState(InvalidPurchaseOrderStateException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Purchase Order Conflict");
+        problem.setProperty("code", ex.getCode());
+        return problem;
     }
 }

@@ -39,30 +39,65 @@ class PurchaseOrderController {
             LocalDate deliveryDate) {
     }
 
-    record SavePurchaseOrderRequest(
+    record CreatePurchaseOrderRequest(
             @NotBlank @Size(max = 20) String supplierCode,
             @NotBlank @Size(max = 20) String plantCode,
             @NotNull LocalDate orderDate,
+            LocalDate requestedDeliveryDate,
+            @Size(max = 500) String remarks,
             @Size(max = 3) String currency,
             @NotEmpty @Valid List<PurchaseOrderLineRequest> lines) {
     }
 
+    record UpdatePurchaseOrderRequest(
+            @NotNull Integer version,
+            @NotBlank @Size(max = 20) String supplierCode,
+            @NotBlank @Size(max = 20) String plantCode,
+            @NotNull LocalDate orderDate,
+            LocalDate requestedDeliveryDate,
+            @Size(max = 500) String remarks,
+            @Size(max = 3) String currency,
+            @NotEmpty @Valid List<PurchaseOrderLineRequest> lines) {
+    }
+
+    record SubmitPurchaseOrderRequest(@NotNull Integer version) {
+    }
+
     @PostMapping
-    ResponseEntity<PurchaseOrderDetail> create(@Valid @RequestBody SavePurchaseOrderRequest request) {
-        PurchaseOrderDetail created = service.create(toSaveInput(request));
+    ResponseEntity<PurchaseOrderDetail> create(@Valid @RequestBody CreatePurchaseOrderRequest request) {
+        PurchaseOrderDetail created = service.create(toSaveInput(
+                request.supplierCode(),
+                request.plantCode(),
+                request.orderDate(),
+                request.requestedDeliveryDate(),
+                request.remarks(),
+                request.currency(),
+                request.lines()));
         return ResponseEntity.created(URI.create("/api/purchasing/orders/" + created.poNo())).body(created);
     }
 
     @PutMapping("/{poNo}")
     ResponseEntity<PurchaseOrderDetail> update(
             @PathVariable String poNo,
-            @Valid @RequestBody SavePurchaseOrderRequest request) {
-        return ResponseEntity.of(service.update(poNo, toSaveInput(request)));
+            @Valid @RequestBody UpdatePurchaseOrderRequest request) {
+        return ResponseEntity.of(service.update(
+                poNo,
+                request.version(),
+                toSaveInput(
+                        request.supplierCode(),
+                        request.plantCode(),
+                        request.orderDate(),
+                        request.requestedDeliveryDate(),
+                        request.remarks(),
+                        request.currency(),
+                        request.lines())));
     }
 
     @PostMapping("/{poNo}/submit")
-    ResponseEntity<PurchaseOrderDetail> submit(@PathVariable String poNo) {
-        return ResponseEntity.of(service.submit(poNo));
+    ResponseEntity<PurchaseOrderDetail> submit(
+            @PathVariable String poNo,
+            @Valid @RequestBody SubmitPurchaseOrderRequest request) {
+        return ResponseEntity.of(service.submit(poNo, request.version()));
     }
 
     @GetMapping
@@ -81,16 +116,25 @@ class PurchaseOrderController {
         return ResponseEntity.of(service.get(poNo));
     }
 
-    private static PurchaseOrderService.SaveInput toSaveInput(SavePurchaseOrderRequest request) {
-        List<PurchaseOrderService.LineInput> lines = request.lines().stream()
+    private static PurchaseOrderService.SaveInput toSaveInput(
+            String supplierCode,
+            String plantCode,
+            LocalDate orderDate,
+            LocalDate requestedDeliveryDate,
+            String remarks,
+            String currency,
+            List<PurchaseOrderLineRequest> lineRequests) {
+        List<PurchaseOrderService.LineInput> lines = lineRequests.stream()
                 .map(l -> new PurchaseOrderService.LineInput(
                         l.itemCode(), l.quantity(), l.unitPrice(), l.deliveryDate()))
                 .toList();
         return new PurchaseOrderService.SaveInput(
-                request.supplierCode(),
-                request.plantCode(),
-                request.orderDate(),
-                request.currency(),
+                supplierCode,
+                plantCode,
+                orderDate,
+                requestedDeliveryDate,
+                remarks,
+                currency,
                 lines);
     }
 }
