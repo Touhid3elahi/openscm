@@ -1,5 +1,7 @@
 # OpenSCM
 
+[![CI](https://github.com/Touhid3elahi/openscm/actions/workflows/ci.yml/badge.svg)](https://github.com/Touhid3elahi/openscm/actions/workflows/ci.yml)
+
 Procure-to-Pay + Supply Chain EDI platform (portfolio project).
 
 Buyer and suppliers run the full cycle in one place — Forecast → PO → ASN/Label → Goods Receipt → Invoice → 3-way Match → Payment — via a web portal or X12 EDI over SFTP.
