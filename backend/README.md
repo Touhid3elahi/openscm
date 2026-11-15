@@ -11,9 +11,11 @@ mvn spring-boot:run
 ```
 The default `dev` profile uses in-memory **H2 in Oracle mode**.
 
-- Health: http://localhost:8080/actuator/health
-- Suppliers API: http://localhost:8080/api/masterdata/suppliers
-- H2 console: http://localhost:8080/h2-console (JDBC URL `jdbc:h2:mem:openscm`, user `sa`)
+- Health: http://localhost:8081/actuator/health
+- Suppliers API: http://localhost:8081/api/masterdata/suppliers
+- H2 console: http://localhost:8081/h2-console (JDBC URL `jdbc:h2:mem:openscm;MODE=Oracle;DB_CLOSE_DELAY=-1;DEFAULT_NULL_ORDERING=HIGH`, user `sa`, empty password)
+
+The default port is `8081`; override it with `SERVER_PORT`. Set the frontend's `BACKEND_URL` to the same address.
 
 ## Test
 ```bash
