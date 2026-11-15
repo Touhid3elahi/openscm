@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.openscm.masterdata.PlantMapper">
+
+    <sql id="columns">
+        id, plant_code, name, address, active, created_at
+    </sql>
+
+    <select id="findAll" resultType="com.openscm.masterdata.Plant">
+        SELECT <include refid="columns"/>
+          FROM plant
+        <where>
+            <if test="query != null and query != ''">
+                LOWER(plant_code) LIKE LOWER('%' || #{query} || '%')
+                OR LOWER(name) LIKE LOWER('%' || #{query} || '%')
+            </if>
+        </where>
+         ORDER BY plant_code
+    </select>
+
+    <select id="findByCode" resultType="com.openscm.masterdata.Plant">
+        SELECT <include refid="columns"/>
+          FROM plant
+         WHERE plant_code = #{plantCode}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO plant (id, plant_code, name, address, active)
+        VALUES (plant_seq.NEXTVAL, #{plantCode}, #{name}, #{address}, #{active})
+    </insert>
+
+    <insert id="insert" databaseId="postgres">
+        INSERT INTO plant (id, plant_code, name, address, active)
+        VALUES (nextval('plant_seq'), #{plantCode}, #{name}, #{address}, #{active})
+    </insert>
+
+    <update id="update">
+        UPDATE plant
+           SET name = #{name},
+               address = #{address},
+               active = #{active}
+         WHERE plant_code = #{plantCode}
+    </update>
+</mapper>

@@ -3,6 +3,8 @@ import { t, type Key, type Lang } from "@/lib/i18n";
 
 const items: { href: string; label: Key; ready: boolean }[] = [
   { href: "/masterdata/suppliers", label: "suppliers", ready: true },
+  { href: "/masterdata/items", label: "items", ready: true },
+  { href: "/masterdata/plants", label: "plants", ready: true },
   { href: "#", label: "purchasing", ready: false },
   { href: "#", label: "shipping", ready: false },
   { href: "#", label: "invoice", ready: false },
