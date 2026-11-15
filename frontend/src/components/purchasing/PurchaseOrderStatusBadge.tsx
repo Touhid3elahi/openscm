@@ -1,0 +1,23 @@
+import type { PurchaseOrderStatus } from "@/lib/api";
+import { t, type Lang } from "@/lib/i18n";
+
+export function PurchaseOrderStatusBadge({
+  status,
+  lang,
+}: {
+  status: PurchaseOrderStatus;
+  lang: Lang;
+}) {
+  if (status === "SUBMITTED") {
+    return (
+      <span className="rounded bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">
+        {t("statusSubmitted", lang)}
+      </span>
+    );
+  }
+  return (
+    <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+      {t("statusDraft", lang)}
+    </span>
+  );
+}

@@ -27,6 +27,45 @@ export type Plant = {
   createdAt: string;
 };
 
+export type PurchaseOrderStatus = "DRAFT" | "SUBMITTED";
+
+export type PurchaseOrder = {
+  id: number;
+  poNo: string;
+  supplierCode: string;
+  plantCode: string;
+  orderDate: string;
+  status: PurchaseOrderStatus;
+  currency: string;
+  totalAmount: number;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PurchaseOrderLine = {
+  id: number;
+  poId: number;
+  lineNo: number;
+  itemCode: string;
+  quantity: number;
+  unitPrice: number;
+  amount: number;
+  deliveryDate: string | null;
+};
+
+export type PurchaseOrderDetail = PurchaseOrder & {
+  lines: PurchaseOrderLine[];
+};
+
+export type PurchaseOrderPage = {
+  content: PurchaseOrder[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
 const backend = process.env.BACKEND_URL ?? "http://localhost:8081";
 
 function isSupplier(value: unknown): value is Supplier {
@@ -101,4 +140,104 @@ export async function fetchItems(q?: string): Promise<Item[] | null> {
 
 export async function fetchPlants(q?: string): Promise<Plant[] | null> {
   return fetchList("/api/masterdata/plants", isPlant, "Plant", q);
+}
+
+function isPurchaseOrderStatus(value: unknown): value is PurchaseOrderStatus {
+  return value === "DRAFT" || value === "SUBMITTED";
+}
+
+function isPurchaseOrder(value: unknown): value is PurchaseOrder {
+  return typeof value === "object" && value !== null
+    && "id" in value && typeof value.id === "number"
+    && "poNo" in value && typeof value.poNo === "string"
+    && "supplierCode" in value && typeof value.supplierCode === "string"
+    && "plantCode" in value && typeof value.plantCode === "string"
+    && "orderDate" in value && typeof value.orderDate === "string"
+    && "status" in value && isPurchaseOrderStatus(value.status)
+    && "currency" in value && typeof value.currency === "string"
+    && "totalAmount" in value && typeof value.totalAmount === "number"
+    && "version" in value && typeof value.version === "number"
+    && "createdAt" in value && typeof value.createdAt === "string"
+    && "updatedAt" in value && typeof value.updatedAt === "string";
+}
+
+function isPurchaseOrderLine(value: unknown): value is PurchaseOrderLine {
+  return typeof value === "object" && value !== null
+    && "id" in value && typeof value.id === "number"
+    && "poId" in value && typeof value.poId === "number"
+    && "lineNo" in value && typeof value.lineNo === "number"
+    && "itemCode" in value && typeof value.itemCode === "string"
+    && "quantity" in value && typeof value.quantity === "number"
+    && "unitPrice" in value && typeof value.unitPrice === "number"
+    && "amount" in value && typeof value.amount === "number"
+    && "deliveryDate" in value && (value.deliveryDate === null || typeof value.deliveryDate === "string");
+}
+
+function isPurchaseOrderDetail(value: unknown): value is PurchaseOrderDetail {
+  return isPurchaseOrder(value)
+    && "lines" in value && Array.isArray(value.lines) && value.lines.every(isPurchaseOrderLine);
+}
+
+function isPurchaseOrderPage(value: unknown): value is PurchaseOrderPage {
+  return typeof value === "object" && value !== null
+    && "content" in value && Array.isArray(value.content) && value.content.every(isPurchaseOrder)
+    && "page" in value && typeof value.page === "number"
+    && "size" in value && typeof value.size === "number"
+    && "totalElements" in value && typeof value.totalElements === "number"
+    && "totalPages" in value && typeof value.totalPages === "number";
+}
+
+export type PurchaseOrderFilter = {
+  supplierCode?: string;
+  status?: string;
+  orderDateFrom?: string;
+  orderDateTo?: string;
+  page?: number;
+  size?: number;
+};
+
+export async function fetchPurchaseOrders(filter: PurchaseOrderFilter = {}): Promise<PurchaseOrderPage | null> {
+  try {
+    const params = new URLSearchParams();
+    if (filter.supplierCode?.trim()) params.set("supplierCode", filter.supplierCode.trim());
+    if (filter.status?.trim()) params.set("status", filter.status.trim());
+    if (filter.orderDateFrom?.trim()) params.set("orderDateFrom", filter.orderDateFrom.trim());
+    if (filter.orderDateTo?.trim()) params.set("orderDateTo", filter.orderDateTo.trim());
+    if (filter.page !== undefined) params.set("page", String(filter.page));
+    if (filter.size !== undefined) params.set("size", String(filter.size));
+    const qs = params.toString();
+    const url = qs ? `${backend}/api/purchasing/orders?${qs}` : `${backend}/api/purchasing/orders`;
+    const res = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error(`PurchaseOrder API returned HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    if (!isPurchaseOrderPage(data)) {
+      throw new Error("PurchaseOrder API returned an invalid page response");
+    }
+    return data;
+  } catch (error) {
+    console.error("Unable to load purchase orders.", error);
+    return null;
+  }
+}
+
+export async function fetchPurchaseOrder(poNo: string): Promise<PurchaseOrderDetail | "not_found" | null> {
+  try {
+    const res = await fetch(`${backend}/api/purchasing/orders/${encodeURIComponent(poNo)}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.status === 404) return "not_found";
+    if (!res.ok) throw new Error(`PurchaseOrder API returned HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    if (!isPurchaseOrderDetail(data)) {
+      throw new Error("PurchaseOrder API returned an invalid detail response");
+    }
+    return data;
+  } catch (error) {
+    console.error("Unable to load purchase order.", error);
+    return null;
+  }
 }

@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fetchItems, fetchPlants, fetchSuppliers } from "../src/lib/api.ts";
+import {
+  fetchItems,
+  fetchPlants,
+  fetchPurchaseOrder,
+  fetchPurchaseOrders,
+  fetchSuppliers,
+} from "../src/lib/api.ts";
 
 test("loads suppliers and preserves an empty result", async (t) => {
   const suppliers = [{
@@ -83,4 +89,49 @@ test("loads plants and rejects invalid item packaging type", async (t) => {
   }]));
   t.mock.method(console, "error", () => {});
   assert.equal(await fetchItems(), null);
+});
+
+test("loads purchase orders with filters and loads detail", async (t) => {
+  const po = {
+    id: 1,
+    poNo: "PO-2026-000001",
+    supplierCode: "SUP001",
+    plantCode: "PLT001",
+    orderDate: "2026-11-16",
+    status: "DRAFT",
+    currency: "JPY",
+    totalAmount: 1000,
+    version: 0,
+    createdAt: "2026-11-16T00:00:00",
+    updatedAt: "2026-11-16T00:00:00",
+  };
+  const page = { content: [po], page: 0, size: 20, totalElements: 1, totalPages: 1 };
+  const urls = [];
+  const fetchMock = t.mock.method(globalThis, "fetch", async (url) => {
+    urls.push(String(url));
+    return Response.json(page);
+  });
+
+  assert.deepEqual(await fetchPurchaseOrders({ supplierCode: "SUP001", status: "DRAFT" }), page);
+  assert.ok(urls[0].includes("supplierCode=SUP001"));
+  assert.ok(urls[0].includes("status=DRAFT"));
+
+  const detail = {
+    ...po,
+    lines: [{
+      id: 1,
+      poId: 1,
+      lineNo: 1,
+      itemCode: "ITM001",
+      quantity: 10,
+      unitPrice: 100,
+      amount: 1000,
+      deliveryDate: null,
+    }],
+  };
+  fetchMock.mock.mockImplementation(async () => Response.json(detail));
+  assert.deepEqual(await fetchPurchaseOrder("PO-2026-000001"), detail);
+
+  fetchMock.mock.mockImplementation(async () => new Response("", { status: 404 }));
+  assert.equal(await fetchPurchaseOrder("PO-2026-999999"), "not_found");
 });
