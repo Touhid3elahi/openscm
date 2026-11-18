@@ -3,7 +3,8 @@
 <mapper namespace="com.openscm.purchasing.PurchaseOrderMapper">
 
     <sql id="orderColumns">
-        id, po_no, supplier_code, plant_code, order_date, status, currency, total_amount, version, created_at, updated_at
+        id, po_no, supplier_code, plant_code, order_date, requested_delivery_date, remarks,
+        status, currency, total_amount, version, created_by, updated_by, created_at, updated_at
     </sql>
 
     <sql id="filterWhere">
@@ -41,9 +42,12 @@
 
     <insert id="insertOrder">
         INSERT INTO purchase_order (
-            id, po_no, supplier_code, plant_code, order_date, status, currency, total_amount, version
+            id, po_no, supplier_code, plant_code, order_date, requested_delivery_date, remarks,
+            status, currency, total_amount, version, created_by, updated_by
         ) VALUES (
-            #{id}, #{poNo}, #{supplierCode}, #{plantCode}, #{orderDate}, #{status}, #{currency}, #{totalAmount}, 0
+            #{id}, #{poNo}, #{supplierCode}, #{plantCode}, #{orderDate},
+            #{requestedDeliveryDate,jdbcType=DATE}, #{remarks,jdbcType=VARCHAR},
+            #{status}, #{currency}, #{totalAmount}, 0, #{createdBy}, #{updatedBy}
         )
     </insert>
 
@@ -92,14 +96,19 @@
 
     <update id="updateOrder">
         UPDATE purchase_order
-           SET supplier_code = #{supplierCode},
-               plant_code    = #{plantCode},
-               order_date    = #{orderDate},
-               currency      = #{currency},
-               total_amount  = #{totalAmount},
-               version       = version + 1,
-               updated_at    = CURRENT_TIMESTAMP
+           SET supplier_code           = #{supplierCode},
+               plant_code              = #{plantCode},
+               order_date              = #{orderDate},
+               requested_delivery_date = #{requestedDeliveryDate,jdbcType=DATE},
+               remarks                 = #{remarks,jdbcType=VARCHAR},
+               currency                = #{currency},
+               total_amount            = #{totalAmount},
+               version                 = version + 1,
+               updated_by              = #{updatedBy},
+               updated_at              = CURRENT_TIMESTAMP
          WHERE id = #{id}
+           AND version = #{version}
+           AND status = 'DRAFT'
     </update>
 
     <delete id="deleteLinesByPoId">
@@ -111,7 +120,10 @@
         UPDATE purchase_order
            SET status     = #{status},
                version    = version + 1,
+               updated_by = #{updatedBy},
                updated_at = CURRENT_TIMESTAMP
          WHERE id = #{id}
+           AND version = #{version}
+           AND status = 'DRAFT'
     </update>
 </mapper>

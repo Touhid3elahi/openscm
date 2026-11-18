@@ -82,6 +82,8 @@ const dict = {
     ja: "提出済みの発注は編集できません。",
     en: "Submitted purchase orders are read-only.",
   },
+  requestedDeliveryDate: { ja: "希望納期（ヘッダ）", en: "Requested delivery date" },
+  remarks: { ja: "備考", en: "Remarks" },
 } as const;
 
 export type Key = keyof typeof dict;

@@ -14,6 +14,7 @@ test("loads suppliers and preserves an empty result", async (t) => {
     supplierCode: "SUP001",
     name: "Demo supplier",
     ediEnabled: true,
+    active: true,
     createdAt: "2026-01-01T00:00:00",
   }];
   const fetchMock = t.mock.method(globalThis, "fetch", async () => Response.json(suppliers));
@@ -98,10 +99,14 @@ test("loads purchase orders with filters and loads detail", async (t) => {
     supplierCode: "SUP001",
     plantCode: "PLT001",
     orderDate: "2026-11-16",
+    requestedDeliveryDate: null,
+    remarks: null,
     status: "DRAFT",
     currency: "JPY",
     totalAmount: 1000,
     version: 0,
+    createdBy: "system",
+    updatedBy: "system",
     createdAt: "2026-11-16T00:00:00",
     updatedAt: "2026-11-16T00:00:00",
   };

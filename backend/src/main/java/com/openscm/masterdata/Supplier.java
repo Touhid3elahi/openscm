@@ -8,5 +8,6 @@ public record Supplier(
         String supplierCode,
         String name,
         boolean ediEnabled,
+        boolean active,
         LocalDateTime createdAt) {
 }

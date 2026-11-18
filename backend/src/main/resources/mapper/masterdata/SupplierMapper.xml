@@ -3,7 +3,7 @@
 <mapper namespace="com.openscm.masterdata.SupplierMapper">
 
     <sql id="columns">
-        id, supplier_code, name, edi_enabled, created_at
+        id, supplier_code, name, edi_enabled, active, created_at
     </sql>
 
     <select id="findAll" resultType="com.openscm.masterdata.Supplier">

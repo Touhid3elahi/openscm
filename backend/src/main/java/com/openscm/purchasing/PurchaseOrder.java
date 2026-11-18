@@ -11,10 +11,14 @@ public record PurchaseOrder(
         String supplierCode,
         String plantCode,
         LocalDate orderDate,
+        LocalDate requestedDeliveryDate,
+        String remarks,
         PurchaseOrderStatus status,
         String currency,
         BigDecimal totalAmount,
         int version,
+        String createdBy,
+        String updatedBy,
         LocalDateTime createdAt,
         LocalDateTime updatedAt) {
 }

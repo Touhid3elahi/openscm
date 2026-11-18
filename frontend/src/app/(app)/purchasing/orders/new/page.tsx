@@ -17,6 +17,8 @@ function getFormLabels(lang: Lang): PurchaseOrderFormLabels {
     supplier: t("supplier", lang),
     plant: t("plant", lang),
     orderDate: t("orderDate", lang),
+    requestedDeliveryDate: t("requestedDeliveryDate", lang),
+    remarks: t("remarks", lang),
     currency: t("currency", lang),
     totalAmount: t("totalAmount", lang),
     lines: t("lines", lang),
