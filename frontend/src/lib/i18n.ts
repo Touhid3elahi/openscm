@@ -84,6 +84,14 @@ const dict = {
   },
   requestedDeliveryDate: { ja: "希望納期（ヘッダ）", en: "Requested delivery date" },
   remarks: { ja: "備考", en: "Remarks" },
+  history: { ja: "履歴", en: "History" },
+  historyTime: { ja: "日時", en: "Time" },
+  historyActor: { ja: "実行者", en: "Actor" },
+  historyEvent: { ja: "イベント", en: "Event" },
+  noHistory: { ja: "履歴がありません。", en: "No history yet." },
+  eventPurchaseOrderCreated: { ja: "発注作成", en: "Created" },
+  eventPurchaseOrderUpdated: { ja: "発注更新", en: "Updated" },
+  eventPurchaseOrderSubmitted: { ja: "発注提出", en: "Submitted" },
 } as const;
 
 export type Key = keyof typeof dict;

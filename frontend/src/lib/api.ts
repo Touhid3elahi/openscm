@@ -71,6 +71,26 @@ export type PurchaseOrderPage = {
   totalPages: number;
 };
 
+export type AuditLog = {
+  id: number;
+  eventType: string;
+  entityType: string;
+  entityId: number;
+  entityKey: string;
+  actor: string;
+  occurredAt: string;
+  payload: string;
+  createdAt: string;
+};
+
+export type AuditLogPage = {
+  content: AuditLog[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
 const backend = process.env.BACKEND_URL ?? "http://localhost:8081";
 
 function isSupplier(value: unknown): value is Supplier {
@@ -248,6 +268,58 @@ export async function fetchPurchaseOrder(poNo: string): Promise<PurchaseOrderDet
     return data;
   } catch (error) {
     console.error("Unable to load purchase order.", error);
+    return null;
+  }
+}
+
+function isAuditLog(value: unknown): value is AuditLog {
+  return typeof value === "object" && value !== null
+    && "id" in value && typeof value.id === "number"
+    && "eventType" in value && typeof value.eventType === "string"
+    && "entityType" in value && typeof value.entityType === "string"
+    && "entityId" in value && typeof value.entityId === "number"
+    && "entityKey" in value && typeof value.entityKey === "string"
+    && "actor" in value && typeof value.actor === "string"
+    && "occurredAt" in value && typeof value.occurredAt === "string"
+    && "payload" in value && typeof value.payload === "string"
+    && "createdAt" in value && typeof value.createdAt === "string";
+}
+
+function isAuditLogPage(value: unknown): value is AuditLogPage {
+  return typeof value === "object" && value !== null
+    && "content" in value && Array.isArray(value.content) && value.content.every(isAuditLog)
+    && "page" in value && typeof value.page === "number"
+    && "size" in value && typeof value.size === "number"
+    && "totalElements" in value && typeof value.totalElements === "number"
+    && "totalPages" in value && typeof value.totalPages === "number";
+}
+
+export async function fetchAuditLogs(params: {
+  entityType?: string;
+  entityKey?: string;
+  page?: number;
+  size?: number;
+} = {}): Promise<AuditLogPage | null> {
+  try {
+    const qs = new URLSearchParams();
+    if (params.entityType?.trim()) qs.set("entityType", params.entityType.trim());
+    if (params.entityKey?.trim()) qs.set("entityKey", params.entityKey.trim());
+    if (params.page !== undefined) qs.set("page", String(params.page));
+    if (params.size !== undefined) qs.set("size", String(params.size));
+    const query = qs.toString();
+    const url = query ? `${backend}/api/audit/logs?${query}` : `${backend}/api/audit/logs`;
+    const res = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error(`Audit API returned HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    if (!isAuditLogPage(data)) {
+      throw new Error("Audit API returned an invalid page response");
+    }
+    return data;
+  } catch (error) {
+    console.error("Unable to load audit logs.", error);
     return null;
   }
 }

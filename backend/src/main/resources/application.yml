@@ -8,6 +8,11 @@ spring:
     default: dev
   flyway:
     locations: classpath:db/migration/oracle
+  modulith:
+    events:
+      jdbc:
+        schema-initialization:
+          enabled: false
 
 mybatis:
   mapper-locations: classpath:mapper/**/*.xml
