@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  fetchAuditLogs,
   fetchItems,
   fetchPlants,
   fetchPurchaseOrder,
@@ -139,4 +140,32 @@ test("loads purchase orders with filters and loads detail", async (t) => {
 
   fetchMock.mock.mockImplementation(async () => new Response("", { status: 404 }));
   assert.equal(await fetchPurchaseOrder("PO-2026-999999"), "not_found");
+});
+
+test("loads audit logs with entityType and entityKey filters", async (t) => {
+  const entry = {
+    id: 1,
+    eventType: "PurchaseOrderCreated",
+    entityType: "PURCHASE_ORDER",
+    entityId: 1,
+    entityKey: "PO-2026-000001",
+    actor: "system",
+    occurredAt: "2026-11-18T12:00:00Z",
+    payload: "{\"poNo\":\"PO-2026-000001\"}",
+    createdAt: "2026-11-18T12:00:00",
+  };
+  const page = { content: [entry], page: 0, size: 50, totalElements: 1, totalPages: 1 };
+  const urls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    urls.push(String(url));
+    return Response.json(page);
+  });
+
+  assert.deepEqual(
+    await fetchAuditLogs({ entityType: "PURCHASE_ORDER", entityKey: "PO-2026-000001", size: 50 }),
+    page,
+  );
+  assert.ok(urls[0].includes("entityType=PURCHASE_ORDER"));
+  assert.ok(urls[0].includes("entityKey=PO-2026-000001"));
+  assert.ok(urls[0].includes("size=50"));
 });

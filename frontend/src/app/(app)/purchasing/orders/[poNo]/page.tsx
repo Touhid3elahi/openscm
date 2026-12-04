@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { AuditHistorySection } from "@/components/purchasing/AuditHistorySection";
 import {
   PurchaseOrderForm,
   type PurchaseOrderFormLabels,
 } from "@/components/purchasing/PurchaseOrderForm";
 import { Button } from "@/components/ui/button";
 import {
+  fetchAuditLogs,
   fetchItems,
   fetchPlants,
   fetchPurchaseOrder,
@@ -53,8 +55,9 @@ export default async function PurchaseOrderDetailPage({
   params: Promise<{ poNo: string }>;
 }) {
   const { poNo } = await params;
-  const [order, suppliers, plants, items, lang] = await Promise.all([
+  const [order, auditPage, suppliers, plants, items, lang] = await Promise.all([
     fetchPurchaseOrder(poNo),
+    fetchAuditLogs({ entityType: "PURCHASE_ORDER", entityKey: poNo, size: 50 }),
     fetchSuppliers(),
     fetchPlants(),
     fetchItems(),
@@ -79,13 +82,16 @@ export default async function PurchaseOrderDetailPage({
           </Button>
         </div>
       ) : (
-        <PurchaseOrderForm
-          suppliers={suppliers}
-          plants={plants}
-          items={items}
-          initialOrder={order}
-          labels={getFormLabels(lang)}
-        />
+        <>
+          <PurchaseOrderForm
+            suppliers={suppliers}
+            plants={plants}
+            items={items}
+            initialOrder={order}
+            labels={getFormLabels(lang)}
+          />
+          <AuditHistorySection logs={auditPage ? auditPage.content : null} lang={lang} />
+        </>
       )}
     </section>
   );
