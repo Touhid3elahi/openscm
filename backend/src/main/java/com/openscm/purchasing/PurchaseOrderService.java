@@ -172,6 +172,83 @@ class PurchaseOrderService {
         return get(poNo);
     }
 
+    Optional<PurchaseOrderDetail> approve(String poNo, int version, String comment) {
+        Optional<PurchaseOrder> existingOpt = mapper.findByPoNo(poNo);
+        if (existingOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        PurchaseOrder existing = existingOpt.get();
+        if (existing.status() != PurchaseOrderStatus.SUBMITTED) {
+            throw new InvalidPurchaseOrderStateException("Only SUBMITTED purchase orders can be approved", poNo);
+        }
+
+        String actor = currentUserProvider.currentUser();
+        requireNotCreator(existing, actor, "approve");
+
+        int updated = mapper.approve(existing.id(), version, actor);
+        if (updated == 0) {
+            throw new InvalidPurchaseOrderStateException(
+                    "Purchase order was modified concurrently or is not in SUBMITTED status", poNo);
+        }
+
+        eventPublisher.publishEvent(
+                new PurchaseOrderApproved(existing.id(), poNo, actor, Instant.now(), normalizeRemarks(comment)));
+        return get(poNo);
+    }
+
+    Optional<PurchaseOrderDetail> reject(String poNo, int version, String comment) {
+        Optional<PurchaseOrder> existingOpt = mapper.findByPoNo(poNo);
+        if (existingOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        PurchaseOrder existing = existingOpt.get();
+        if (existing.status() != PurchaseOrderStatus.SUBMITTED) {
+            throw new InvalidPurchaseOrderStateException("Only SUBMITTED purchase orders can be rejected", poNo);
+        }
+
+        String actor = currentUserProvider.currentUser();
+        requireNotCreator(existing, actor, "reject");
+
+        String reason = normalizeRemarks(comment);
+        int updated = mapper.reject(existing.id(), version, reason, actor);
+        if (updated == 0) {
+            throw new InvalidPurchaseOrderStateException(
+                    "Purchase order was modified concurrently or is not in SUBMITTED status", poNo);
+        }
+
+        eventPublisher.publishEvent(new PurchaseOrderRejected(existing.id(), poNo, actor, Instant.now(), reason));
+        return get(poNo);
+    }
+
+    Optional<PurchaseOrderDetail> reopen(String poNo, int version) {
+        Optional<PurchaseOrder> existingOpt = mapper.findByPoNo(poNo);
+        if (existingOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        PurchaseOrder existing = existingOpt.get();
+        if (existing.status() != PurchaseOrderStatus.REJECTED) {
+            throw new InvalidPurchaseOrderStateException("Only REJECTED purchase orders can be reopened", poNo);
+        }
+
+        String actor = currentUserProvider.currentUser();
+        int updated = mapper.reopen(existing.id(), version, actor);
+        if (updated == 0) {
+            throw new InvalidPurchaseOrderStateException(
+                    "Purchase order was modified concurrently or is not in REJECTED status", poNo);
+        }
+
+        eventPublisher.publishEvent(new PurchaseOrderReopened(existing.id(), poNo, actor, Instant.now()));
+        return get(poNo);
+    }
+
+    private static void requireNotCreator(PurchaseOrder existing, String actor, String action) {
+        if (actor.equals(existing.createdBy())) {
+            throw new SelfApprovalNotAllowedException(
+                    "The purchase order creator cannot " + action + " their own purchase order",
+                    existing.poNo());
+        }
+    }
+
     @Transactional(readOnly = true)
     Optional<PurchaseOrderDetail> get(String poNo) {
         return mapper.findByPoNo(poNo)

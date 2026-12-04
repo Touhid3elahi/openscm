@@ -11,11 +11,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Duration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.openscm.testsupport.CurrentUserTestConfig;
+import com.openscm.testsupport.MutableCurrentUserProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.test.EnableScenarios;
@@ -25,6 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest
 @AutoConfigureMockMvc
 @EnableScenarios
+@Import(CurrentUserTestConfig.class)
 class AuditLogApiTests {
 
     @Autowired
@@ -39,8 +43,12 @@ class AuditLogApiTests {
     @Autowired
     JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    MutableCurrentUserProvider currentUser;
+
     @AfterEach
     void cleanup() {
+        currentUser.actAs("system");
         jdbcTemplate.execute("DELETE FROM audit_log");
         jdbcTemplate.execute("DELETE FROM event_publication");
         jdbcTemplate.execute("DELETE FROM purchase_order_line");
@@ -165,6 +173,58 @@ class AuditLogApiTests {
                 .andVerify(rows -> assertEquals(1, rows.stream()
                         .filter(row -> "PurchaseOrderSubmitted".equals(row.eventType()))
                         .count()));
+    }
+
+    @Test
+    void recordsAuditRowsForApproveRejectAndReopen() throws Exception {
+        currentUser.actAs("buyer1");
+        String approvedPoNo = createDraftPo();
+        submitDraftPo(approvedPoNo);
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                assertEquals(2, auditLogMapper.countAll("PURCHASE_ORDER", approvedPoNo)));
+
+        currentUser.actAs("approver1");
+        mockMvc.perform(post("/api/purchasing/orders/" + approvedPoNo + "/approve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "version": 1 }
+                                """))
+                .andExpect(status().isOk());
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                assertEquals(3, auditLogMapper.countAll("PURCHASE_ORDER", approvedPoNo)));
+        assertEquals(1, auditLogMapper.findAll("PURCHASE_ORDER", approvedPoNo, 10, 0).stream()
+                .filter(row -> "PurchaseOrderApproved".equals(row.eventType()))
+                .count());
+
+        currentUser.actAs("buyer1");
+        String rejectedPoNo = createDraftPo();
+        submitDraftPo(rejectedPoNo);
+
+        currentUser.actAs("approver1");
+        mockMvc.perform(post("/api/purchasing/orders/" + rejectedPoNo + "/reject")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "version": 1, "comment": "fix pricing" }
+                                """))
+                .andExpect(status().isOk());
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                assertEquals(3, auditLogMapper.countAll("PURCHASE_ORDER", rejectedPoNo)));
+
+        currentUser.actAs("buyer1");
+        mockMvc.perform(post("/api/purchasing/orders/" + rejectedPoNo + "/reopen")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "version": 2 }
+                                """))
+                .andExpect(status().isOk());
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                assertEquals(4, auditLogMapper.countAll("PURCHASE_ORDER", rejectedPoNo)));
+        var rejectedPoRows = auditLogMapper.findAll("PURCHASE_ORDER", rejectedPoNo, 10, 0);
+        assertEquals(1, rejectedPoRows.stream().filter(row -> "PurchaseOrderRejected".equals(row.eventType())).count());
+        assertEquals(1, rejectedPoRows.stream().filter(row -> "PurchaseOrderReopened".equals(row.eventType())).count());
     }
 
     private String createDraftPo() throws Exception {

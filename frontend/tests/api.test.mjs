@@ -110,6 +110,9 @@ test("loads purchase orders with filters and loads detail", async (t) => {
     updatedBy: "system",
     createdAt: "2026-11-16T00:00:00",
     updatedAt: "2026-11-16T00:00:00",
+    approvedBy: null,
+    approvedAt: null,
+    rejectionReason: null,
   };
   const page = { content: [po], page: 0, size: 20, totalElements: 1, totalPages: 1 };
   const urls = [];
@@ -140,6 +143,38 @@ test("loads purchase orders with filters and loads detail", async (t) => {
 
   fetchMock.mock.mockImplementation(async () => new Response("", { status: 404 }));
   assert.equal(await fetchPurchaseOrder("PO-2026-999999"), "not_found");
+});
+
+test("accepts APPROVED/REJECTED purchase orders with approval fields and rejects missing ones", async (t) => {
+  const approved = {
+    id: 2,
+    poNo: "PO-2026-000002",
+    supplierCode: "SUP001",
+    plantCode: "PLT001",
+    orderDate: "2026-11-16",
+    requestedDeliveryDate: null,
+    remarks: null,
+    status: "APPROVED",
+    currency: "JPY",
+    totalAmount: 1000,
+    version: 2,
+    createdBy: "buyer1",
+    updatedBy: "approver1",
+    createdAt: "2026-11-16T00:00:00",
+    updatedAt: "2026-11-16T00:00:00",
+    approvedBy: "approver1",
+    approvedAt: "2026-11-16T01:00:00",
+    rejectionReason: null,
+  };
+  const approvedPage = { content: [approved], page: 0, size: 20, totalElements: 1, totalPages: 1 };
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => Response.json(approvedPage));
+  assert.deepEqual(await fetchPurchaseOrders({ status: "APPROVED" }), approvedPage);
+
+  const { approvedBy, ...missingApprovedBy } = approved;
+  const invalidPage = { ...approvedPage, content: [missingApprovedBy] };
+  fetchMock.mock.mockImplementation(async () => Response.json(invalidPage));
+  t.mock.method(console, "error", () => {});
+  assert.equal(await fetchPurchaseOrders({ status: "APPROVED" }), null);
 });
 
 test("loads audit logs with entityType and entityKey filters", async (t) => {

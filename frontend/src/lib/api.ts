@@ -28,7 +28,7 @@ export type Plant = {
   createdAt: string;
 };
 
-export type PurchaseOrderStatus = "DRAFT" | "SUBMITTED";
+export type PurchaseOrderStatus = "DRAFT" | "SUBMITTED" | "APPROVED" | "REJECTED";
 
 export type PurchaseOrder = {
   id: number;
@@ -46,6 +46,9 @@ export type PurchaseOrder = {
   updatedBy: string;
   createdAt: string;
   updatedAt: string;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  rejectionReason: string | null;
 };
 
 export type PurchaseOrderLine = {
@@ -169,7 +172,7 @@ export async function fetchPlants(q?: string): Promise<Plant[] | null> {
 }
 
 function isPurchaseOrderStatus(value: unknown): value is PurchaseOrderStatus {
-  return value === "DRAFT" || value === "SUBMITTED";
+  return value === "DRAFT" || value === "SUBMITTED" || value === "APPROVED" || value === "REJECTED";
 }
 
 function isPurchaseOrder(value: unknown): value is PurchaseOrder {
@@ -188,7 +191,10 @@ function isPurchaseOrder(value: unknown): value is PurchaseOrder {
     && "createdBy" in value && typeof value.createdBy === "string"
     && "updatedBy" in value && typeof value.updatedBy === "string"
     && "createdAt" in value && typeof value.createdAt === "string"
-    && "updatedAt" in value && typeof value.updatedAt === "string";
+    && "updatedAt" in value && typeof value.updatedAt === "string"
+    && "approvedBy" in value && (value.approvedBy === null || typeof value.approvedBy === "string")
+    && "approvedAt" in value && (value.approvedAt === null || typeof value.approvedAt === "string")
+    && "rejectionReason" in value && (value.rejectionReason === null || typeof value.rejectionReason === "string");
 }
 
 function isPurchaseOrderLine(value: unknown): value is PurchaseOrderLine {

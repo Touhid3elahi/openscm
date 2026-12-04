@@ -23,6 +23,8 @@ function getFormLabels(lang: Lang): PurchaseOrderFormLabels {
     status: t("status", lang),
     statusDraft: t("statusDraft", lang),
     statusSubmitted: t("statusSubmitted", lang),
+    statusApproved: t("statusApproved", lang),
+    statusRejected: t("statusRejected", lang),
     supplier: t("supplier", lang),
     plant: t("plant", lang),
     orderDate: t("orderDate", lang),
@@ -46,6 +48,17 @@ function getFormLabels(lang: Lang): PurchaseOrderFormLabels {
     submittedOrder: t("submittedOrder", lang),
     selectOption: t("selectOption", lang),
     readOnlySubmitted: t("readOnlySubmitted", lang),
+    approve: t("approve", lang),
+    reject: t("reject", lang),
+    reopen: t("reopen", lang),
+    cancel: t("cancel", lang),
+    approvedBy: t("approvedBy", lang),
+    rejectionReason: t("rejectionReason", lang),
+    comment: t("comment", lang),
+    commentRequiredForReject: t("commentRequiredForReject", lang),
+    approvedOrder: t("approvedOrder", lang),
+    rejectedOrder: t("rejectedOrder", lang),
+    reopenedOrder: t("reopenedOrder", lang),
   };
 }
 
@@ -89,6 +102,7 @@ export default async function PurchaseOrderDetailPage({
             items={items}
             initialOrder={order}
             labels={getFormLabels(lang)}
+            lang={lang}
           />
           <AuditHistorySection logs={auditPage ? auditPage.content : null} lang={lang} />
         </>

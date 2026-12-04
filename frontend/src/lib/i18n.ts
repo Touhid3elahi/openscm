@@ -57,6 +57,8 @@ const dict = {
   all: { ja: "すべて", en: "All" },
   statusDraft: { ja: "下書き", en: "DRAFT" },
   statusSubmitted: { ja: "提出済", en: "SUBMITTED" },
+  statusApproved: { ja: "承認済", en: "APPROVED" },
+  statusRejected: { ja: "却下", en: "REJECTED" },
   noPurchaseOrders: { ja: "発注データがありません。", en: "No purchase orders found." },
   backToList: { ja: "一覧へ戻る", en: "Back to list" },
   lineNo: { ja: "行番号", en: "Line" },
@@ -79,8 +81,8 @@ const dict = {
   pageOf: { ja: "ページ", en: "Page" },
   poNotFound: { ja: "指定された発注が見つかりません。", en: "Purchase order not found." },
   readOnlySubmitted: {
-    ja: "提出済みの発注は編集できません。",
-    en: "Submitted purchase orders are read-only.",
+    ja: "提出済み以降の発注は編集できません。",
+    en: "Submitted, approved, and rejected purchase orders are read-only.",
   },
   requestedDeliveryDate: { ja: "希望納期（ヘッダ）", en: "Requested delivery date" },
   remarks: { ja: "備考", en: "Remarks" },
@@ -92,6 +94,26 @@ const dict = {
   eventPurchaseOrderCreated: { ja: "発注作成", en: "Created" },
   eventPurchaseOrderUpdated: { ja: "発注更新", en: "Updated" },
   eventPurchaseOrderSubmitted: { ja: "発注提出", en: "Submitted" },
+  eventPurchaseOrderApproved: { ja: "発注承認", en: "Approved" },
+  eventPurchaseOrderRejected: { ja: "発注却下", en: "Rejected" },
+  eventPurchaseOrderReopened: { ja: "発注再編集", en: "Reopened" },
+  approve: { ja: "承認する", en: "Approve" },
+  reject: { ja: "却下する", en: "Reject" },
+  reopen: { ja: "再編集する", en: "Reopen" },
+  cancel: { ja: "キャンセル", en: "Cancel" },
+  approvedBy: { ja: "承認者", en: "Approved by" },
+  rejectionReason: { ja: "却下理由", en: "Rejection reason" },
+  comment: { ja: "コメント", en: "Comment" },
+  commentRequiredForReject: {
+    ja: "却下するにはコメントの入力が必須です。",
+    en: "A comment is required to reject a purchase order.",
+  },
+  approvedOrder: { ja: "発注を承認しました。", en: "Purchase order approved." },
+  rejectedOrder: { ja: "発注を却下しました。", en: "Purchase order rejected." },
+  reopenedOrder: {
+    ja: "発注を下書きに戻しました。",
+    en: "Purchase order reopened for edit.",
+  },
 } as const;
 
 export type Key = keyof typeof dict;

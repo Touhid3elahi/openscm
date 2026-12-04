@@ -101,6 +101,8 @@ export default async function PurchaseOrdersPage({
             <option value="">{t("all", lang)}</option>
             <option value="DRAFT">{t("statusDraft", lang)}</option>
             <option value="SUBMITTED">{t("statusSubmitted", lang)}</option>
+            <option value="APPROVED">{t("statusApproved", lang)}</option>
+            <option value="REJECTED">{t("statusRejected", lang)}</option>
           </select>
         </div>
 

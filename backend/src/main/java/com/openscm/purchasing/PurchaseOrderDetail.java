@@ -22,6 +22,9 @@ public record PurchaseOrderDetail(
         String updatedBy,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
+        String approvedBy,
+        LocalDateTime approvedAt,
+        String rejectionReason,
         List<PurchaseOrderLine> lines) {
 
     static PurchaseOrderDetail of(PurchaseOrder header, List<PurchaseOrderLine> lines) {
@@ -41,6 +44,9 @@ public record PurchaseOrderDetail(
                 header.updatedBy(),
                 header.createdAt(),
                 header.updatedAt(),
+                header.approvedBy(),
+                header.approvedAt(),
+                header.rejectionReason(),
                 lines);
     }
 }
