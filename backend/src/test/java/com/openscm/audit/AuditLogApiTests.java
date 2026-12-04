@@ -18,10 +18,13 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.modulith.test.EnableScenarios;
+import org.springframework.modulith.test.Scenario;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@EnableScenarios
 class AuditLogApiTests {
 
     @Autowired
@@ -149,5 +152,54 @@ class AuditLogApiTests {
 
         Thread.sleep(300);
         assertEquals(before, auditLogMapper.countAll("PURCHASE_ORDER", null));
+    }
+
+    @Test
+    void submittingPurchaseOrderEventuallyProducesSubmittedAuditRow(Scenario scenario) throws Exception {
+        String poNo = createDraftPo();
+
+        scenario.stimulate(() -> submitDraftPo(poNo))
+                .andWaitForStateChange(
+                        () -> auditLogMapper.findAll("PURCHASE_ORDER", poNo, 10, 0),
+                        rows -> rows.stream().anyMatch(row -> "PurchaseOrderSubmitted".equals(row.eventType())))
+                .andVerify(rows -> assertEquals(1, rows.stream()
+                        .filter(row -> "PurchaseOrderSubmitted".equals(row.eventType()))
+                        .count()));
+    }
+
+    private String createDraftPo() throws Exception {
+        String createBody = """
+                {
+                  "supplierCode": "SUP001",
+                  "plantCode": "PLT001",
+                  "orderDate": "2026-11-18",
+                  "lines": [
+                    { "itemCode": "ITM001", "quantity": 1, "unitPrice": 100 }
+                  ]
+                }
+                """;
+
+        String createdJson = mockMvc.perform(post("/api/purchasing/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBody))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        return objectMapper.readTree(createdJson).get("poNo").asText();
+    }
+
+    private void submitDraftPo(String poNo) {
+        try {
+            mockMvc.perform(post("/api/purchasing/orders/" + poNo + "/submit")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    { "version": 0 }
+                                    """))
+                    .andExpect(status().isOk());
+        } catch (Exception ex) {
+            throw new RuntimeException(ex);
+        }
     }
 }

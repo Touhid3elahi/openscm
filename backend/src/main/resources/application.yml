@@ -10,6 +10,7 @@ spring:
     locations: classpath:db/migration/oracle
   modulith:
     events:
+      republish-outstanding-events-on-restart: true
       jdbc:
         schema-initialization:
           enabled: false

@@ -1,4 +1,5 @@
 import type { AuditLog } from "@/lib/api";
+import { formatJstTimestamp } from "@/lib/datetime";
 import { t, type Lang } from "@/lib/i18n";
 
 function eventLabel(eventType: string, lang: Lang): string {
@@ -45,7 +46,7 @@ export function AuditHistorySection({
               {logs.map((entry) => (
                 <tr key={entry.id} className="border-t border-slate-100">
                   <td className="px-4 py-2 font-mono text-xs text-slate-600">
-                    {entry.occurredAt.replace("T", " ").slice(0, 19)}
+                    {formatJstTimestamp(entry.occurredAt)}
                   </td>
                   <td className="px-4 py-2 font-mono text-xs">{entry.actor}</td>
                   <td className="px-4 py-2">
