@@ -135,6 +135,7 @@ const dict = {
   statusInvoiceMatched: { ja: "照合済", en: "MATCHED" },
   statusInvoiceOnHold: { ja: "保留", en: "ON HOLD" },
   statusInvoiceApprovedForPayment: { ja: "支払承認済", en: "APPROVED FOR PAYMENT" },
+  statusInvoiceRejected: { ja: "却下", en: "REJECTED" },
   selectPurchaseOrder: { ja: "発注を選択", en: "Select purchase order" },
   selectPoHint: {
     ja: "一部入荷または入荷完了の発注番号を入力してください。",
@@ -178,11 +179,17 @@ const dict = {
   rematchedInvoice: { ja: "再照合しました。", en: "Invoice rematched." },
   paymentApprovedInvoice: { ja: "支払を承認しました。", en: "Payment approved." },
   holdReleasedInvoice: { ja: "保留を解除し、支払を承認しました。", en: "Hold released; approved for payment." },
+  commentRequiredForInvoiceReject: {
+    ja: "請求書を却下するにはコメントの入力が必須です。",
+    en: "A comment is required to reject an invoice.",
+  },
+  invoiceRejectedNotice: { ja: "請求書を却下しました。", en: "Invoice rejected." },
   selfReleaseHint: {
-    ja: "自分が登録した請求書の保留は解除できません。サイドバーで別のデモユーザーに切り替えてください。",
-    en: "You can't release the hold on an invoice you created yourself. Switch to a different demo user in the sidebar.",
+    ja: "自分が登録した請求書の保留解除・却下はできません。サイドバーで別のデモユーザーに切り替えてください。",
+    en: "You can't release the hold on or reject an invoice you created yourself. Switch to a different demo user in the sidebar.",
   },
   releaseComment: { ja: "解除コメント", en: "Release comment" },
+  eventInvoiceRejected: { ja: "請求書却下", en: "Invoice rejected" },
   eventInvoiceMatched: { ja: "請求書照合OK", en: "Invoice matched" },
   eventInvoicePutOnHold: { ja: "請求書保留", en: "Invoice put on hold" },
   eventInvoiceApprovedForPayment: { ja: "支払承認", en: "Approved for payment" },
@@ -192,6 +199,7 @@ const dict = {
   cancel: { ja: "キャンセル", en: "Cancel" },
   approvedBy: { ja: "承認者", en: "Approved by" },
   rejectionReason: { ja: "却下理由", en: "Rejection reason" },
+  rejectedBy: { ja: "却下者", en: "Rejected by" },
   comment: { ja: "コメント", en: "Comment" },
   commentRequiredForReject: {
     ja: "却下するにはコメントの入力が必須です。",

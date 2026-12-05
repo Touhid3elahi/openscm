@@ -62,4 +62,10 @@ interface InvoiceMapper {
             @Param("version") int version,
             @Param("actor") String actor,
             @Param("comment") String comment);
+
+    int reject(
+            @Param("id") long id,
+            @Param("version") int version,
+            @Param("actor") String actor,
+            @Param("comment") String comment);
 }

@@ -104,6 +104,11 @@ class InvoiceController {
         return ResponseEntity.of(service.releaseHold(id, request.version(), request.comment()));
     }
 
+    @PostMapping("/{id}/reject")
+    ResponseEntity<InvoiceDetail> reject(@PathVariable long id, @Valid @RequestBody ReleaseHoldRequest request) {
+        return ResponseEntity.of(service.reject(id, request.version(), request.comment()));
+    }
+
     private static Integer versionOf(InvoiceActionRequest request) {
         return request == null ? null : request.version();
     }

@@ -5,5 +5,6 @@ public enum InvoiceStatus {
     RECEIVED,
     MATCHED,
     ON_HOLD,
-    APPROVED_FOR_PAYMENT
+    APPROVED_FOR_PAYMENT,
+    REJECTED
 }

@@ -478,7 +478,7 @@ export async function fetchReceiptProgress(poNo: string): Promise<ReceiptProgres
   }
 }
 
-export type InvoiceStatus = "RECEIVED" | "MATCHED" | "ON_HOLD" | "APPROVED_FOR_PAYMENT";
+export type InvoiceStatus = "RECEIVED" | "MATCHED" | "ON_HOLD" | "APPROVED_FOR_PAYMENT" | "REJECTED";
 
 export type MatchReason =
   | "QTY_EXCEEDS_RECEIVED"
@@ -499,6 +499,9 @@ export type Invoice = {
   approvedBy: string | null;
   approvedAt: string | null;
   releaseComment: string | null;
+  rejectedBy: string | null;
+  rejectedAt: string | null;
+  rejectComment: string | null;
   createdBy: string;
   createdAt: string;
   version: number;
@@ -562,7 +565,8 @@ export type BillingProgress = {
 };
 
 function isInvoiceStatus(value: unknown): value is InvoiceStatus {
-  return value === "RECEIVED" || value === "MATCHED" || value === "ON_HOLD" || value === "APPROVED_FOR_PAYMENT";
+  return value === "RECEIVED" || value === "MATCHED" || value === "ON_HOLD" || value === "APPROVED_FOR_PAYMENT"
+    || value === "REJECTED";
 }
 
 function isMatchReason(value: unknown): value is MatchReason {
@@ -584,6 +588,9 @@ function isInvoice(value: unknown): value is Invoice {
     && "approvedBy" in value && (value.approvedBy === null || typeof value.approvedBy === "string")
     && "approvedAt" in value && (value.approvedAt === null || typeof value.approvedAt === "string")
     && "releaseComment" in value && (value.releaseComment === null || typeof value.releaseComment === "string")
+    && "rejectedBy" in value && (value.rejectedBy === null || typeof value.rejectedBy === "string")
+    && "rejectedAt" in value && (value.rejectedAt === null || typeof value.rejectedAt === "string")
+    && "rejectComment" in value && (value.rejectComment === null || typeof value.rejectComment === "string")
     && "createdBy" in value && typeof value.createdBy === "string"
     && "createdAt" in value && typeof value.createdAt === "string"
     && "version" in value && typeof value.version === "number";

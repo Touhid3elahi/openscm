@@ -56,7 +56,7 @@ class InvoiceExceptionHandler {
     @ExceptionHandler(SelfReleaseNotAllowedException.class)
     ProblemDetail handleSelfRelease(SelfReleaseNotAllowedException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
-        problem.setTitle("Invoice Hold Release Forbidden");
+        problem.setTitle("Invoice Action Forbidden");
         problem.setProperty("code", ex.getCode());
         return problem;
     }

@@ -6,6 +6,7 @@ const styles: Record<InvoiceStatus, { label: Key; className: string }> = {
   MATCHED: { label: "statusInvoiceMatched", className: "bg-green-100 text-green-800" },
   ON_HOLD: { label: "statusInvoiceOnHold", className: "bg-red-100 text-red-800" },
   APPROVED_FOR_PAYMENT: { label: "statusInvoiceApprovedForPayment", className: "bg-teal-100 text-teal-800" },
+  REJECTED: { label: "statusInvoiceRejected", className: "bg-slate-200 text-slate-700" },
 };
 
 export function InvoiceStatusBadge({ status, lang }: { status: InvoiceStatus; lang: Lang }) {

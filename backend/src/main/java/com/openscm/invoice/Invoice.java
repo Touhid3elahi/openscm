@@ -21,6 +21,9 @@ public record Invoice(
         String approvedBy,
         LocalDateTime approvedAt,
         String releaseComment,
+        String rejectedBy,
+        LocalDateTime rejectedAt,
+        String rejectComment,
         String createdBy,
         LocalDateTime createdAt,
         int version) {

@@ -11,12 +11,15 @@ export type InvoiceActionsLabels = {
   rematch: string;
   approvePayment: string;
   releaseHold: string;
+  reject: string;
   comment: string;
   cancel: string;
   commentRequiredForRelease: string;
+  commentRequiredForReject: string;
   rematchedInvoice: string;
   paymentApprovedInvoice: string;
   holdReleasedInvoice: string;
+  invoiceRejected: string;
 };
 
 type Props = {
@@ -27,21 +30,22 @@ type Props = {
   labels: InvoiceActionsLabels;
 };
 
-type Action = "rematch" | "approve-payment" | "release-hold";
+type Action = "rematch" | "approve-payment" | "release-hold" | "reject";
 
 export function InvoiceActions({ invoiceId, status, version, demoUser, labels }: Props) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [showReleaseDialog, setShowReleaseDialog] = useState(false);
+  const [dialogAction, setDialogAction] = useState<"release-hold" | "reject" | null>(null);
   const [comment, setComment] = useState("");
 
-  const canRematch = status !== "APPROVED_FOR_PAYMENT";
+  const canRematch = status !== "APPROVED_FOR_PAYMENT" && status !== "REJECTED";
   const canApprove = status === "MATCHED";
   const canRelease = status === "ON_HOLD";
+  const dialogLabel = dialogAction === "reject" ? labels.reject : labels.releaseHold;
 
-  async function perform(action: Action, releaseComment?: string) {
+  async function perform(action: Action, actionComment?: string) {
     if (submitting) return;
     setSubmitting(true);
     setErrorMsg(null);
@@ -51,7 +55,7 @@ export function InvoiceActions({ invoiceId, status, version, demoUser, labels }:
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Demo-User": demoUser },
         body: JSON.stringify(
-          action === "release-hold" ? { version, comment: releaseComment } : { version },
+          action === "release-hold" || action === "reject" ? { version, comment: actionComment } : { version },
         ),
       });
       if (!res.ok) {
@@ -63,9 +67,11 @@ export function InvoiceActions({ invoiceId, status, version, demoUser, labels }:
           ? labels.rematchedInvoice
           : action === "approve-payment"
             ? labels.paymentApprovedInvoice
-            : labels.holdReleasedInvoice,
+            : action === "reject"
+              ? labels.invoiceRejected
+              : labels.holdReleasedInvoice,
       );
-      setShowReleaseDialog(false);
+      setDialogAction(null);
       setComment("");
       router.refresh();
     } catch (err) {
@@ -94,12 +100,19 @@ export function InvoiceActions({ invoiceId, status, version, demoUser, labels }:
     setErrorMsg(`HTTP ${res.status}`);
   }
 
-  function confirmRelease() {
+  function openDialog(action: "release-hold" | "reject") {
+    setComment("");
+    setErrorMsg(null);
+    setDialogAction(action);
+  }
+
+  function confirmDialog() {
+    if (!dialogAction) return;
     if (!comment.trim()) {
-      setErrorMsg(labels.commentRequiredForRelease);
+      setErrorMsg(dialogAction === "reject" ? labels.commentRequiredForReject : labels.commentRequiredForRelease);
       return;
     }
-    void perform("release-hold", comment.trim());
+    void perform(dialogAction, comment.trim());
   }
 
   return (
@@ -132,14 +145,21 @@ export function InvoiceActions({ invoiceId, status, version, demoUser, labels }:
             type="button"
             size="sm"
             disabled={submitting}
-            onClick={() => {
-              setComment("");
-              setErrorMsg(null);
-              setShowReleaseDialog(true);
-            }}
+            onClick={() => openDialog("release-hold")}
             className="bg-blue-800 text-white hover:bg-blue-900"
           >
             {labels.releaseHold}
+          </Button>
+        )}
+        {canRelease && (
+          <Button
+            type="button"
+            size="sm"
+            disabled={submitting}
+            onClick={() => openDialog("reject")}
+            className="bg-red-700 text-white hover:bg-red-800"
+          >
+            {labels.reject}
           </Button>
         )}
       </div>
@@ -155,14 +175,14 @@ export function InvoiceActions({ invoiceId, status, version, demoUser, labels }:
         </p>
       )}
 
-      {showReleaseDialog && (
+      {dialogAction && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
           <div className="w-full max-w-md space-y-4 rounded-lg bg-white p-5 shadow-lg">
-            <h3 className="text-base font-semibold text-slate-800">{labels.releaseHold}</h3>
+            <h3 className="text-base font-semibold text-slate-800">{dialogLabel}</h3>
             <div className="space-y-1.5">
-              <Label htmlFor="releaseComment">{labels.comment}</Label>
+              <Label htmlFor="actionComment">{labels.comment}</Label>
               <textarea
-                id="releaseComment"
+                id="actionComment"
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 maxLength={500}
@@ -178,7 +198,7 @@ export function InvoiceActions({ invoiceId, status, version, demoUser, labels }:
                 variant="outline"
                 size="sm"
                 disabled={submitting}
-                onClick={() => setShowReleaseDialog(false)}
+                onClick={() => setDialogAction(null)}
               >
                 {labels.cancel}
               </Button>
@@ -186,10 +206,14 @@ export function InvoiceActions({ invoiceId, status, version, demoUser, labels }:
                 type="button"
                 size="sm"
                 disabled={submitting}
-                onClick={confirmRelease}
-                className="bg-blue-800 text-white hover:bg-blue-900"
+                onClick={confirmDialog}
+                className={
+                  dialogAction === "reject"
+                    ? "bg-red-700 text-white hover:bg-red-800"
+                    : "bg-blue-800 text-white hover:bg-blue-900"
+                }
               >
-                {labels.releaseHold}
+                {dialogLabel}
               </Button>
             </div>
           </div>

@@ -67,12 +67,15 @@ export default async function InvoiceDetailPage({
               rematch: t("rematch", lang),
               approvePayment: t("approvePayment", lang),
               releaseHold: t("releaseHold", lang),
+              reject: t("reject", lang),
               comment: t("comment", lang),
               cancel: t("cancel", lang),
               commentRequiredForRelease: t("commentRequiredForRelease", lang),
+              commentRequiredForReject: t("commentRequiredForInvoiceReject", lang),
               rematchedInvoice: t("rematchedInvoice", lang),
               paymentApprovedInvoice: t("paymentApprovedInvoice", lang),
               holdReleasedInvoice: t("holdReleasedInvoice", lang),
+              invoiceRejected: t("invoiceRejectedNotice", lang),
             }}
           />
 
@@ -122,6 +125,18 @@ export default async function InvoiceDetailPage({
               <div className="sm:col-span-3">
                 <dt className="text-xs font-medium text-slate-500">{t("releaseComment", lang)}</dt>
                 <dd>{invoice.releaseComment}</dd>
+              </div>
+            )}
+            {invoice.rejectedBy && (
+              <div>
+                <dt className="text-xs font-medium text-slate-500">{t("rejectedBy", lang)}</dt>
+                <dd className="font-mono text-xs">{invoice.rejectedBy}</dd>
+              </div>
+            )}
+            {invoice.rejectComment && (
+              <div className="sm:col-span-3">
+                <dt className="text-xs font-medium text-slate-500">{t("rejectionReason", lang)}</dt>
+                <dd>{invoice.rejectComment}</dd>
               </div>
             )}
           </dl>

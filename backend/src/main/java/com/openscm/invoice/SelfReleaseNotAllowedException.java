@@ -1,6 +1,6 @@
 package com.openscm.invoice;
 
-/** Thrown when the creator of an invoice tries to release its hold. */
+/** Thrown when the creator of an invoice tries to release its hold or reject it. */
 class SelfReleaseNotAllowedException extends RuntimeException {
 
     private final String code;

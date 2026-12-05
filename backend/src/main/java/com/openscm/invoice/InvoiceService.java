@@ -20,6 +20,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.openscm.events.InvoiceApprovedForPayment;
 import com.openscm.events.InvoiceMatched;
 import com.openscm.events.InvoicePutOnHold;
+import com.openscm.events.InvoiceRejected;
 import com.openscm.identity.CurrentUserProvider;
 import com.openscm.purchasing.PurchaseOrderQuery;
 import com.openscm.purchasing.PurchaseOrderSnapshot;
@@ -130,6 +131,10 @@ class InvoiceService {
             throw new InvalidInvoiceStateException(
                     "Invoices approved for payment cannot be rematched", "INVOICE_NOT_REMATCHABLE");
         }
+        if (invoice.status() == InvoiceStatus.REJECTED) {
+            throw new InvalidInvoiceStateException(
+                    "Rejected invoices cannot be rematched", "INVOICE_NOT_REMATCHABLE");
+        }
         requireInvoiceable(po);
         return Optional.of(runMatch(invoice, po, currentUserProvider.currentUser()));
     }
@@ -175,6 +180,31 @@ class InvoiceService {
         }
         eventPublisher.publishEvent(new InvoiceApprovedForPayment(
                 id, invoice.invoiceNo(), invoice.supplierCode(), invoice.poNo(), actor, Instant.now(), true,
+                trimmedComment));
+        return get(id);
+    }
+
+    Optional<InvoiceDetail> reject(long id, Integer expectedVersion, String comment) {
+        Optional<Invoice> existing = mapper.findById(id);
+        if (existing.isEmpty()) {
+            return Optional.empty();
+        }
+        Invoice invoice = existing.get();
+        checkVersion(invoice, expectedVersion);
+        if (invoice.status() != InvoiceStatus.ON_HOLD) {
+            throw new InvalidInvoiceStateException("Only ON_HOLD invoices can be rejected", "INVOICE_NOT_ON_HOLD");
+        }
+        String actor = currentUserProvider.currentUser();
+        if (actor.equals(invoice.createdBy())) {
+            throw new SelfReleaseNotAllowedException(
+                    "The creator of an invoice cannot reject it", "SELF_REJECT_NOT_ALLOWED");
+        }
+        String trimmedComment = comment.trim();
+        if (mapper.reject(id, invoice.version(), actor, trimmedComment) == 0) {
+            throw staleInvoice();
+        }
+        eventPublisher.publishEvent(new InvoiceRejected(
+                id, invoice.invoiceNo(), invoice.supplierCode(), invoice.poNo(), actor, Instant.now(),
                 trimmedComment));
         return get(id);
     }

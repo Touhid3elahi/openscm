@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.openscm.events.InvoiceApprovedForPayment;
 import com.openscm.events.InvoiceMatched;
 import com.openscm.events.InvoicePutOnHold;
+import com.openscm.events.InvoiceRejected;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
@@ -37,6 +38,11 @@ class InvoiceAuditListener {
     @ApplicationModuleListener
     void on(InvoiceApprovedForPayment event) {
         record("InvoiceApprovedForPayment", event.invoiceId(), event.actor(), event.occurredAt(), event);
+    }
+
+    @ApplicationModuleListener
+    void on(InvoiceRejected event) {
+        record("InvoiceRejected", event.invoiceId(), event.actor(), event.occurredAt(), event);
     }
 
     private void record(String eventType, Long invoiceId, String actor, Instant occurredAt, Object event) {

@@ -222,6 +222,56 @@ class InvoiceApiTests {
     }
 
     @Test
+    void rejectedInvoiceNoLongerCountsTowardsInvoicedQuantity() throws Exception {
+        String poNo = createReceivedPo(10, 4);
+        long held = createInvoice("INV-001", poNo, "SUP001", "JPY", line(1, 6, 100));
+        assertStatus(held, "ON_HOLD");
+
+        mockMvc.perform(post("/api/invoices/" + held + "/reject")
+                        .header(DEMO_USER_HEADER, "approver1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"  \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.comment").exists());
+        mockMvc.perform(post("/api/invoices/" + held + "/reject")
+                        .header(DEMO_USER_HEADER, "buyer1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"Wrong quantity\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/invoices/" + held + "/reject")
+                        .header(DEMO_USER_HEADER, "approver1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":99,\"comment\":\"Wrong quantity\"}"))
+                .andExpect(status().isConflict());
+        assertStatus(held, "ON_HOLD");
+
+        mockMvc.perform(post("/api/invoices/" + held + "/reject")
+                        .header(DEMO_USER_HEADER, "approver1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"Wrong quantity\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"))
+                .andExpect(jsonPath("$.rejectedBy").value("approver1"))
+                .andExpect(jsonPath("$.rejectComment").value("Wrong quantity"));
+
+        mockMvc.perform(post("/api/invoices/" + held + "/reject")
+                        .header(DEMO_USER_HEADER, "approver1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"Again\"}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/invoices/" + held + "/rematch"))
+                .andExpect(status().isConflict());
+
+        long corrected = createInvoice("INV-001-R", poNo, "SUP001", "JPY", line(1, 4, 100));
+        assertStatus(corrected, "MATCHED");
+        mockMvc.perform(get("/api/invoices/orders/" + poNo + "/billing"))
+                .andExpect(jsonPath("$.lines[0].invoicedQty").value(4));
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                assertEquals(1, countAudit(held, "InvoiceRejected")));
+    }
+
+    @Test
     void approvePaymentOnlyFromMatchedWithOptimisticLocking() throws Exception {
         String poNo = createReceivedPo(10, 10);
         long id = createInvoice("INV-001", poNo, "SUP001", "JPY", line(1, 10, 100));

@@ -4,7 +4,8 @@
 
     <sql id="invoiceColumns">
         id, invoice_no, supplier_code, po_no, invoice_date, currency, total_amount, status,
-        matched_at, approved_by, approved_at, release_comment, created_by, created_at, version
+        matched_at, approved_by, approved_at, release_comment, rejected_by, rejected_at, reject_comment,
+        created_by, created_at, version
     </sql>
 
     <sql id="filterWhere">
@@ -78,6 +79,7 @@
           FROM supplier_invoice_line l
           JOIN supplier_invoice i ON i.id = l.invoice_id
          WHERE i.po_no = #{poNo}
+           AND i.status != 'REJECTED'
         <if test="upToInvoiceId != null">
            AND i.id &lt;= #{upToInvoiceId}
         </if>
@@ -113,6 +115,18 @@
                approved_at     = CURRENT_TIMESTAMP,
                release_comment = #{comment},
                version         = version + 1
+         WHERE id = #{id}
+           AND version = #{version}
+           AND status = 'ON_HOLD'
+    </update>
+
+    <update id="reject">
+        UPDATE supplier_invoice
+           SET status         = 'REJECTED',
+               rejected_by    = #{actor},
+               rejected_at    = CURRENT_TIMESTAMP,
+               reject_comment = #{comment},
+               version        = version + 1
          WHERE id = #{id}
            AND version = #{version}
            AND status = 'ON_HOLD'

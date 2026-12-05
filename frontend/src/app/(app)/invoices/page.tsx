@@ -18,6 +18,7 @@ const STATUSES = [
   ["MATCHED", "statusInvoiceMatched"],
   ["ON_HOLD", "statusInvoiceOnHold"],
   ["APPROVED_FOR_PAYMENT", "statusInvoiceApprovedForPayment"],
+  ["REJECTED", "statusInvoiceRejected"],
 ] as const;
 
 function buildPageHref(poNo: string, status: string, page: number): string {
