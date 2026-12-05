@@ -18,6 +18,12 @@ function eventLabel(eventType: string, lang: Lang): string {
       return t("eventPurchaseOrderReopened", lang);
     case "PurchaseOrderReceiptStatusChanged":
       return t("eventPurchaseOrderReceiptStatusChanged", lang);
+    case "InvoiceMatched":
+      return t("eventInvoiceMatched", lang);
+    case "InvoicePutOnHold":
+      return t("eventInvoicePutOnHold", lang);
+    case "InvoiceApprovedForPayment":
+      return t("eventInvoiceApprovedForPayment", lang);
     default:
       return eventType;
   }

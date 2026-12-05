@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   fetchAuditLogs,
+  fetchBillingProgress,
   fetchGoodsReceipts,
+  fetchInvoice,
+  fetchInvoices,
   fetchItems,
   fetchPlants,
   fetchPurchaseOrder,
@@ -10,6 +13,85 @@ import {
   fetchReceiptProgress,
   fetchSuppliers,
 } from "../src/lib/api.ts";
+
+test("loads invoices, invoice detail with match lines, and billing progress", async (t) => {
+  const invoice = {
+    id: 7,
+    invoiceNo: "INV-001",
+    supplierCode: "SUP001",
+    poNo: "PO-2026-000001",
+    invoiceDate: "2026-11-21",
+    currency: "JPY",
+    totalAmount: 1000,
+    status: "ON_HOLD",
+    matchedAt: "2026-11-21T00:00:00",
+    approvedBy: null,
+    approvedAt: null,
+    releaseComment: null,
+    createdBy: "buyer1",
+    createdAt: "2026-11-21T00:00:00",
+    version: 1,
+  };
+  const detail = {
+    ...invoice,
+    lines: [{ id: 1, invoiceId: 7, poLineNo: 1, itemCode: "ITM001", quantity: 10, unitPrice: 100, amount: 1000 }],
+    match: {
+      matched: false,
+      lines: [{
+        poLineNo: 1,
+        itemCode: "ITM001",
+        orderedQty: 10,
+        receivedQty: 4,
+        invoicedQty: 10,
+        poUnitPrice: 100,
+        invoiceUnitPrice: 100,
+        reasons: ["QTY_EXCEEDS_RECEIVED"],
+      }],
+    },
+  };
+  const page = { content: [invoice], page: 0, size: 20, totalElements: 1, totalPages: 1 };
+  const urls = [];
+  const fetchMock = t.mock.method(globalThis, "fetch", async (url) => {
+    urls.push(String(url));
+    return Response.json(page);
+  });
+  assert.deepEqual(await fetchInvoices({ poNo: "PO-2026-000001", status: "ON_HOLD", size: 20 }), page);
+  assert.ok(urls[0].includes("/api/invoices?"));
+  assert.ok(urls[0].includes("poNo=PO-2026-000001"));
+  assert.ok(urls[0].includes("status=ON_HOLD"));
+
+  fetchMock.mock.mockImplementation(async () => Response.json(detail));
+  assert.deepEqual(await fetchInvoice("7"), detail);
+
+  fetchMock.mock.mockImplementation(async () => new Response("", { status: 404 }));
+  assert.equal(await fetchInvoice("999"), "not_found");
+  assert.equal(await fetchBillingProgress("PO-2026-999999"), "not_found");
+
+  const billing = {
+    poNo: "PO-2026-000001",
+    status: "PARTIALLY_RECEIVED",
+    supplierCode: "SUP001",
+    currency: "JPY",
+    lines: [{
+      poLineNo: 1,
+      itemCode: "ITM001",
+      orderedQty: 10,
+      receivedQty: 4,
+      invoicedQty: 0,
+      billableQty: 4,
+      poUnitPrice: 100,
+    }],
+  };
+  fetchMock.mock.mockImplementation(async () => Response.json(billing));
+  assert.deepEqual(await fetchBillingProgress("PO-2026-000001"), billing);
+
+  t.mock.method(console, "error", () => {});
+  fetchMock.mock.mockImplementation(async () => Response.json({
+    ...detail,
+    match: { matched: false, lines: [{ ...detail.match.lines[0], reasons: ["UNKNOWN"] }] },
+  }));
+  assert.equal(await fetchInvoice("7"), null);
+});
 
 test("loads goods receipts by PO number and receipt progress", async (t) => {
   const receipt = {

@@ -478,3 +478,249 @@ export async function fetchReceiptProgress(poNo: string): Promise<ReceiptProgres
   }
 }
 
+export type InvoiceStatus = "RECEIVED" | "MATCHED" | "ON_HOLD" | "APPROVED_FOR_PAYMENT";
+
+export type MatchReason =
+  | "QTY_EXCEEDS_RECEIVED"
+  | "PRICE_VARIANCE"
+  | "SUPPLIER_MISMATCH"
+  | "CURRENCY_MISMATCH";
+
+export type Invoice = {
+  id: number;
+  invoiceNo: string;
+  supplierCode: string;
+  poNo: string;
+  invoiceDate: string;
+  currency: string;
+  totalAmount: number;
+  status: InvoiceStatus;
+  matchedAt: string | null;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  releaseComment: string | null;
+  createdBy: string;
+  createdAt: string;
+  version: number;
+};
+
+export type InvoiceLine = {
+  id: number;
+  invoiceId: number;
+  poLineNo: number;
+  itemCode: string;
+  quantity: number;
+  unitPrice: number;
+  amount: number;
+};
+
+export type MatchLine = {
+  poLineNo: number;
+  itemCode: string;
+  orderedQty: number;
+  receivedQty: number;
+  invoicedQty: number;
+  poUnitPrice: number;
+  invoiceUnitPrice: number;
+  reasons: MatchReason[];
+};
+
+export type MatchResult = {
+  matched: boolean;
+  lines: MatchLine[];
+};
+
+export type InvoiceDetail = Invoice & {
+  lines: InvoiceLine[];
+  match: MatchResult | null;
+};
+
+export type InvoicePage = {
+  content: Invoice[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export type BillingLine = {
+  poLineNo: number;
+  itemCode: string;
+  orderedQty: number;
+  receivedQty: number;
+  invoicedQty: number;
+  billableQty: number;
+  poUnitPrice: number;
+};
+
+export type BillingProgress = {
+  poNo: string;
+  status: PurchaseOrderStatus;
+  supplierCode: string;
+  currency: string;
+  lines: BillingLine[];
+};
+
+function isInvoiceStatus(value: unknown): value is InvoiceStatus {
+  return value === "RECEIVED" || value === "MATCHED" || value === "ON_HOLD" || value === "APPROVED_FOR_PAYMENT";
+}
+
+function isMatchReason(value: unknown): value is MatchReason {
+  return value === "QTY_EXCEEDS_RECEIVED" || value === "PRICE_VARIANCE"
+    || value === "SUPPLIER_MISMATCH" || value === "CURRENCY_MISMATCH";
+}
+
+function isInvoice(value: unknown): value is Invoice {
+  return typeof value === "object" && value !== null
+    && "id" in value && typeof value.id === "number"
+    && "invoiceNo" in value && typeof value.invoiceNo === "string"
+    && "supplierCode" in value && typeof value.supplierCode === "string"
+    && "poNo" in value && typeof value.poNo === "string"
+    && "invoiceDate" in value && typeof value.invoiceDate === "string"
+    && "currency" in value && typeof value.currency === "string"
+    && "totalAmount" in value && typeof value.totalAmount === "number"
+    && "status" in value && isInvoiceStatus(value.status)
+    && "matchedAt" in value && (value.matchedAt === null || typeof value.matchedAt === "string")
+    && "approvedBy" in value && (value.approvedBy === null || typeof value.approvedBy === "string")
+    && "approvedAt" in value && (value.approvedAt === null || typeof value.approvedAt === "string")
+    && "releaseComment" in value && (value.releaseComment === null || typeof value.releaseComment === "string")
+    && "createdBy" in value && typeof value.createdBy === "string"
+    && "createdAt" in value && typeof value.createdAt === "string"
+    && "version" in value && typeof value.version === "number";
+}
+
+function isInvoiceLine(value: unknown): value is InvoiceLine {
+  return typeof value === "object" && value !== null
+    && "id" in value && typeof value.id === "number"
+    && "invoiceId" in value && typeof value.invoiceId === "number"
+    && "poLineNo" in value && typeof value.poLineNo === "number"
+    && "itemCode" in value && typeof value.itemCode === "string"
+    && "quantity" in value && typeof value.quantity === "number"
+    && "unitPrice" in value && typeof value.unitPrice === "number"
+    && "amount" in value && typeof value.amount === "number";
+}
+
+function isMatchLine(value: unknown): value is MatchLine {
+  return typeof value === "object" && value !== null
+    && "poLineNo" in value && typeof value.poLineNo === "number"
+    && "itemCode" in value && typeof value.itemCode === "string"
+    && "orderedQty" in value && typeof value.orderedQty === "number"
+    && "receivedQty" in value && typeof value.receivedQty === "number"
+    && "invoicedQty" in value && typeof value.invoicedQty === "number"
+    && "poUnitPrice" in value && typeof value.poUnitPrice === "number"
+    && "invoiceUnitPrice" in value && typeof value.invoiceUnitPrice === "number"
+    && "reasons" in value && Array.isArray(value.reasons) && value.reasons.every(isMatchReason);
+}
+
+function isMatchResult(value: unknown): value is MatchResult {
+  return typeof value === "object" && value !== null
+    && "matched" in value && typeof value.matched === "boolean"
+    && "lines" in value && Array.isArray(value.lines) && value.lines.every(isMatchLine);
+}
+
+function isInvoiceDetail(value: unknown): value is InvoiceDetail {
+  return isInvoice(value)
+    && "lines" in value && Array.isArray(value.lines) && value.lines.every(isInvoiceLine)
+    && "match" in value && (value.match === null || isMatchResult(value.match));
+}
+
+function isInvoicePage(value: unknown): value is InvoicePage {
+  return typeof value === "object" && value !== null
+    && "content" in value && Array.isArray(value.content) && value.content.every(isInvoice)
+    && "page" in value && typeof value.page === "number"
+    && "size" in value && typeof value.size === "number"
+    && "totalElements" in value && typeof value.totalElements === "number"
+    && "totalPages" in value && typeof value.totalPages === "number";
+}
+
+function isBillingLine(value: unknown): value is BillingLine {
+  return typeof value === "object" && value !== null
+    && "poLineNo" in value && typeof value.poLineNo === "number"
+    && "itemCode" in value && typeof value.itemCode === "string"
+    && "orderedQty" in value && typeof value.orderedQty === "number"
+    && "receivedQty" in value && typeof value.receivedQty === "number"
+    && "invoicedQty" in value && typeof value.invoicedQty === "number"
+    && "billableQty" in value && typeof value.billableQty === "number"
+    && "poUnitPrice" in value && typeof value.poUnitPrice === "number";
+}
+
+function isBillingProgress(value: unknown): value is BillingProgress {
+  return typeof value === "object" && value !== null
+    && "poNo" in value && typeof value.poNo === "string"
+    && "status" in value && isPurchaseOrderStatus(value.status)
+    && "supplierCode" in value && typeof value.supplierCode === "string"
+    && "currency" in value && typeof value.currency === "string"
+    && "lines" in value && Array.isArray(value.lines) && value.lines.every(isBillingLine);
+}
+
+export async function fetchInvoices(params: {
+  poNo?: string;
+  status?: string;
+  page?: number;
+  size?: number;
+} = {}): Promise<InvoicePage | null> {
+  try {
+    const qs = new URLSearchParams();
+    if (params.poNo?.trim()) qs.set("poNo", params.poNo.trim());
+    if (params.status?.trim()) qs.set("status", params.status.trim());
+    if (params.page !== undefined) qs.set("page", String(params.page));
+    if (params.size !== undefined) qs.set("size", String(params.size));
+    const query = qs.toString();
+    const url = query ? `${backend}/api/invoices?${query}` : `${backend}/api/invoices`;
+    const res = await fetch(url, {
+      headers: { "X-Demo-User": await getDemoUser() },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error(`Invoice API returned HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    if (!isInvoicePage(data)) {
+      throw new Error("Invoice API returned an invalid page response");
+    }
+    return data;
+  } catch (error) {
+    console.error("Unable to load invoices.", error);
+    return null;
+  }
+}
+
+export async function fetchInvoice(id: string): Promise<InvoiceDetail | "not_found" | null> {
+  try {
+    const res = await fetch(`${backend}/api/invoices/${encodeURIComponent(id)}`, {
+      headers: { "X-Demo-User": await getDemoUser() },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.status === 404) return "not_found";
+    if (!res.ok) throw new Error(`Invoice API returned HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    if (!isInvoiceDetail(data)) {
+      throw new Error("Invoice API returned an invalid detail response");
+    }
+    return data;
+  } catch (error) {
+    console.error("Unable to load invoice.", error);
+    return null;
+  }
+}
+
+export async function fetchBillingProgress(poNo: string): Promise<BillingProgress | "not_found" | null> {
+  try {
+    const res = await fetch(`${backend}/api/invoices/orders/${encodeURIComponent(poNo)}/billing`, {
+      headers: { "X-Demo-User": await getDemoUser() },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.status === 404) return "not_found";
+    if (!res.ok) throw new Error(`Invoice API returned HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    if (!isBillingProgress(data)) {
+      throw new Error("Invoice API returned an invalid billing response");
+    }
+    return data;
+  } catch (error) {
+    console.error("Unable to load billing progress.", error);
+    return null;
+  }
+}
+
