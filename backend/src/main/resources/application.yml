@@ -21,6 +21,11 @@ mybatis:
     map-underscore-to-camel-case: true
     arg-name-based-constructor-auto-mapping: true
 
+openscm:
+  invoice:
+    # Max relative deviation of an invoice unit price from the PO unit price in the 3-way match
+    price-tolerance: 0.02
+
 management:
   endpoints:
     web:

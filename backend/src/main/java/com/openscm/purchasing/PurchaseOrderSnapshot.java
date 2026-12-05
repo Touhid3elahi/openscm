@@ -9,9 +9,10 @@ public record PurchaseOrderSnapshot(
         PurchaseOrderStatus status,
         String supplierCode,
         String plantCode,
+        String currency,
         List<Line> lines) {
 
     /** Ordered line of a Purchase Order. */
-    public record Line(int lineNo, String itemCode, BigDecimal orderedQty) {
+    public record Line(int lineNo, String itemCode, BigDecimal orderedQty, BigDecimal unitPrice) {
     }
 }
