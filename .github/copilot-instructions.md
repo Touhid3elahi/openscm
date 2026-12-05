@@ -3,15 +3,16 @@
 Procure-to-Pay + supply-chain EDI platform. Portfolio project, public repo.
 
 ## Stack
-- backend/: Java 21, Spring Boot 3.5, Spring Modulith 1.4 (modular monolith), MyBatis (SQL in resources/mapper/**/*.xml), Flyway (latest migration: V8)
+- backend/: Java 21, Spring Boot 3.5, Spring Modulith 1.4 (modular monolith), MyBatis (SQL in resources/mapper/**/*.xml), Flyway (latest migration: V9)
 - DB: Oracle is primary. Dev/test uses H2 in Oracle mode. Postgres support is paused (see ADR-002). Add new migrations ONLY under `db/migration/oracle`. Do not add `databaseId="postgres"` SQL for new features.
 - frontend/: Next.js 16 (App Router, server components), TypeScript, Tailwind, shadcn/radix. Bilingual ja/en via src/lib/i18n.ts. Read frontend/AGENTS.md before frontend work.
 - edi-engine/: not started yet (X12 850/856/810). EDI spec PDFs are in repo root — read only the pages you need.
 - No Docker on the dev PC. Don't add steps that need it to run tests.
 
 ## Modules (backend/src/main/java/com/openscm)
-masterdata, purchasing, receiving, invoice, shipping, notification, audit, identity.
+masterdata, purchasing, receiving, invoice, shipping, notification, audit, identity, events.
 - Respect ADR-001 (docs/adr/0001-modular-monolith.md): modules talk via public API or domain events only; no reaching into another module's internals.
+- Spring Modulith forbids module cycles. Cross-module event records that would create one live in `events` (e.g. `GoodsReceiptPosted`: receiving publishes, purchasing + audit listen, while receiving reads POs via purchasing's public `PurchaseOrderQuery`). `events` holds only immutable event records.
 - Cross-module side effects (audit, notification) = domain events + @ApplicationModuleListener.
 - Current user: identity.CurrentUserProvider.
 
@@ -20,6 +21,7 @@ Keycloak authentication (#5) isn't wired in yet. In the `dev` profile (default),
 
 ## Purchase order status flow
 `DRAFT` → `SUBMITTED` → `APPROVED` | `REJECTED`; `REJECTED` → `DRAFT` (reopen). Approve/reject require the acting user to differ from the order's creator (403 otherwise) and only apply from `SUBMITTED` (409 otherwise); every transition uses optimistic locking via `version`.
+Goods receipts (`POST /api/receiving/receipts`) are accepted only for `APPROVED` or `PARTIALLY_RECEIVED` orders (409 otherwise); cumulative received qty per line may not exceed the ordered qty (422 with line info). After each receipt purchasing's `GoodsReceiptPosted` listener moves the order `APPROVED`/`PARTIALLY_RECEIVED` → `PARTIALLY_RECEIVED`, or → `RECEIVED` once every line is fully received (asynchronous, after commit, no client `version`; it never moves a `RECEIVED` order backwards).
 
 ## Commands
 - Backend test: `cd backend && mvn -B verify`
