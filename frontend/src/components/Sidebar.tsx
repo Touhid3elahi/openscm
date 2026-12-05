@@ -11,6 +11,7 @@ const items: { href: string; label: Key; ready: boolean }[] = [
   { href: "/receiving/receipts", label: "receiving", ready: true },
   { href: "#", label: "shipping", ready: false },
   { href: "/invoices", label: "invoice", ready: true },
+  { href: "/edi/messages", label: "edi", ready: true },
 ];
 
 export function Sidebar({ lang, demoUser }: { lang: Lang; demoUser: DemoUser }) {

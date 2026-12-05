@@ -7,8 +7,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { GoodsReceiptSection } from "@/components/receiving/GoodsReceiptSection";
 import { InvoiceSection } from "@/components/invoice/InvoiceSection";
+import { EdiSection } from "@/components/edi/EdiSection";
 import {
   fetchAuditLogs,
+  fetchEdiMessages,
   fetchGoodsReceipts,
   fetchInvoices,
   fetchItems,
@@ -74,11 +76,12 @@ export default async function PurchaseOrderDetailPage({
   params: Promise<{ poNo: string }>;
 }) {
   const { poNo } = await params;
-  const [order, auditPage, receiptsPage, invoicesPage, suppliers, plants, items, lang, demoUser] = await Promise.all([
+  const [order, auditPage, receiptsPage, invoicesPage, ediPage, suppliers, plants, items, lang, demoUser] = await Promise.all([
     fetchPurchaseOrder(poNo),
     fetchAuditLogs({ entityType: "PURCHASE_ORDER", entityKey: poNo, size: 50 }),
     fetchGoodsReceipts({ poNo, size: 50 }),
     fetchInvoices({ poNo, size: 50 }),
+    fetchEdiMessages({ poNo, size: 50 }),
     fetchSuppliers(),
     fetchPlants(),
     fetchItems(),
@@ -126,6 +129,7 @@ export default async function PurchaseOrderDetailPage({
             invoices={invoicesPage ? invoicesPage.content : null}
             lang={lang}
           />
+          <EdiSection messages={ediPage ? ediPage.content : null} lang={lang} />
           <AuditHistorySection logs={auditPage ? auditPage.content : null} lang={lang} />
         </>
       )}

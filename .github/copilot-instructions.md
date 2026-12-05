@@ -3,14 +3,14 @@
 Procure-to-Pay + supply-chain EDI platform. Portfolio project, public repo.
 
 ## Stack
-- backend/: Java 21, Spring Boot 3.5, Spring Modulith 1.4 (modular monolith), MyBatis (SQL in resources/mapper/**/*.xml), Flyway (latest migration: V11)
+- backend/: Java 21, Spring Boot 3.5, Spring Modulith 1.4 (modular monolith), MyBatis (SQL in resources/mapper/**/*.xml), Flyway (latest migration: V12)
 - DB: Oracle is primary. Dev/test uses H2 in Oracle mode. Postgres support is paused (see ADR-002). Add new migrations ONLY under `db/migration/oracle`. Do not add `databaseId="postgres"` SQL for new features.
 - frontend/: Next.js 16 (App Router, server components), TypeScript, Tailwind, shadcn/radix. Bilingual ja/en via src/lib/i18n.ts. Read frontend/AGENTS.md before frontend work.
 - edi-engine/: not started yet (X12 850/856/810). EDI spec PDFs are in repo root — read only the pages you need.
 - No Docker on the dev PC. Don't add steps that need it to run tests.
 
 ## Modules (backend/src/main/java/com/openscm)
-masterdata, purchasing, receiving, invoice, shipping, notification, audit, identity, events.
+masterdata, purchasing, receiving, invoice, edi, shipping, notification, audit, identity, events.
 - Respect ADR-001 (docs/adr/0001-modular-monolith.md): modules talk via public API or domain events only; no reaching into another module's internals.
 - Spring Modulith forbids module cycles. Cross-module event records that would create one live in `events` (e.g. `GoodsReceiptPosted`: receiving publishes, purchasing + audit listen, while receiving reads POs via purchasing's public `PurchaseOrderQuery`). `events` holds only immutable event records.
 - Cross-module side effects (audit, notification) = domain events + @ApplicationModuleListener.
@@ -28,6 +28,9 @@ Goods receipts (`POST /api/receiving/receipts`) are accepted only for `APPROVED`
 - Match per line: cumulative invoiced qty (this PO's invoices up to this one) <= received qty (`receiving.GoodsReceiptQuery.receivedQtyByPoLine`); `|invoice price - PO price| <= PO price * openscm.invoice.price-tolerance` (application.yml, default 0.02); supplier and currency must equal the PO's; PO must be `PARTIALLY_RECEIVED`/`RECEIVED` (409 otherwise). All pass → `MATCHED`, else `ON_HOLD` with per-line reasons (`QTY_EXCEEDS_RECEIVED`, `PRICE_VARIANCE`, `SUPPLIER_MISMATCH`, `CURRENCY_MISMATCH`) stored as JSON in `match_result`. The PO row is locked via purchasing's `PurchaseOrderQuery.lockForInvoice` so concurrent invoices can't over-bill.
 - `approve-payment` only from `MATCHED` (409). `release-hold` (`ON_HOLD` → `APPROVED_FOR_PAYMENT`) requires a comment (400) and an actor different from the invoice creator (403). `reject` (`ON_HOLD` → `REJECTED`, body `{version, comment}`) has the same rules (comment 400, actor != creator 403, only from `ON_HOLD` 409); `REJECTED` is terminal, can't be rematched, and its quantities are excluded from cumulative invoiced qty (`sumInvoicedByPoNo`), so a corrected invoice can be registered. `rematch` is allowed until payment is approved or the invoice is rejected. Updates use optimistic locking via `version` (409).
 - Events (`events` module): `InvoiceMatched`, `InvoicePutOnHold`, `InvoiceApprovedForPayment`, `InvoiceRejected`; audit records them with entity_type `INVOICE` and entity key = invoice id.
+
+## EDI 850 (outbound purchase order)
+- `edi` module: on `PurchaseOrderApproved` (after commit) builds one X12 850 (002003) via purchasing's `PurchaseOrderQuery` and stores it in `edi_message` (status `GENERATED`). The control number comes from `edi_control_number_seq` and is the same value in ISA13/GS06/ST02/SE02/GE02/IEA02. Endpoints: `GET /api/edi/messages?poNo=&type=&page=&size=`, `GET /api/edi/messages/{id}/raw` (text/plain download). Sender/receiver IDs and buyer name are under `openscm.edi.*` (application.yml).
 
 ## Commands
 - Backend test: `cd backend && mvn -B verify`

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.openscm.edi.EdiMessageMapper">
+
+    <sql id="filterWhere">
+        <where>
+            <if test="poNo != null and poNo != ''">
+                AND po_no = #{poNo}
+            </if>
+            <if test="transactionSet != null and transactionSet != ''">
+                AND transaction_set = #{transactionSet}
+            </if>
+        </where>
+    </sql>
+
+    <select id="nextMessageId" resultType="long">
+        SELECT edi_message_seq.NEXTVAL FROM DUAL
+    </select>
+
+    <select id="nextControlNumber" resultType="long">
+        SELECT edi_control_number_seq.NEXTVAL FROM DUAL
+    </select>
+
+    <insert id="insert">
+        INSERT INTO edi_message (
+            id, direction, transaction_set, po_no, control_number, status, payload
+        ) VALUES (
+            #{id}, #{direction}, #{transactionSet}, #{poNo}, #{controlNumber}, #{status}, #{payload}
+        )
+    </insert>
+
+    <select id="findById" resultType="com.openscm.edi.EdiMessage">
+        SELECT id, direction, transaction_set, po_no, control_number, status, payload, created_at
+          FROM edi_message
+         WHERE id = #{id}
+    </select>
+
+    <select id="findAll" resultType="com.openscm.edi.EdiMessage">
+        SELECT id, direction, transaction_set, po_no, control_number, status, NULL AS payload, created_at
+          FROM edi_message
+        <include refid="filterWhere"/>
+         ORDER BY created_at DESC, id DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{limit} ROWS ONLY
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*)
+          FROM edi_message
+        <include refid="filterWhere"/>
+    </select>
+</mapper>
