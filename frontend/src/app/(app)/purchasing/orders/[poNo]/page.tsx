@@ -12,6 +12,7 @@ import {
   fetchPurchaseOrder,
   fetchSuppliers,
 } from "@/lib/api";
+import { getDemoUser } from "@/lib/demoUser";
 import { getLang, t, type Lang } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +60,7 @@ function getFormLabels(lang: Lang): PurchaseOrderFormLabels {
     approvedOrder: t("approvedOrder", lang),
     rejectedOrder: t("rejectedOrder", lang),
     reopenedOrder: t("reopenedOrder", lang),
+    selfApprovalHint: t("selfApprovalHint", lang),
   };
 }
 
@@ -68,13 +70,14 @@ export default async function PurchaseOrderDetailPage({
   params: Promise<{ poNo: string }>;
 }) {
   const { poNo } = await params;
-  const [order, auditPage, suppliers, plants, items, lang] = await Promise.all([
+  const [order, auditPage, suppliers, plants, items, lang, demoUser] = await Promise.all([
     fetchPurchaseOrder(poNo),
     fetchAuditLogs({ entityType: "PURCHASE_ORDER", entityKey: poNo, size: 50 }),
     fetchSuppliers(),
     fetchPlants(),
     fetchItems(),
     getLang(),
+    getDemoUser(),
   ]);
 
   return (
@@ -103,6 +106,7 @@ export default async function PurchaseOrderDetailPage({
             initialOrder={order}
             labels={getFormLabels(lang)}
             lang={lang}
+            demoUser={demoUser}
           />
           <AuditHistorySection logs={auditPage ? auditPage.content : null} lang={lang} />
         </>

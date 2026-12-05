@@ -33,8 +33,8 @@ const dict = {
     ja: "ログイン画面のデモです。認証情報は入力できず、送信もされません。Keycloak 認証は今後実装予定です。",
     en: "UI demo only. Credentials cannot be entered or submitted. Keycloak sign-in is not implemented yet.",
   },
-  demoUser: { ja: "buyer.admin（デモ）", en: "buyer.admin (demo)" },
   backToLogin: { ja: "ログイン画面へ", en: "Back to sign-in" },
+  demoUserLabel: { ja: "デモユーザー", en: "Demo user" },
   portal: { ja: "ポータル", en: "Portal" },
   noSuppliers: { ja: "仕入先がありません。", en: "No suppliers found." },
   noItems: { ja: "品目がありません。", en: "No items found." },
@@ -113,6 +113,10 @@ const dict = {
   reopenedOrder: {
     ja: "発注を下書きに戻しました。",
     en: "Purchase order reopened for edit.",
+  },
+  selfApprovalHint: {
+    ja: "自分が作成した発注は承認・却下できません。サイドバーで別のデモユーザーに切り替えてください。",
+    en: "You can't approve or reject a purchase order you created yourself. Switch to a different demo user in the sidebar.",
   },
 } as const;
 

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Item, Plant, PurchaseOrderDetail, Supplier } from "@/lib/api";
+import type { DemoUser } from "@/lib/demoUser";
 import type { Lang } from "@/lib/i18n";
 
 export type PurchaseOrderFormLabels = {
@@ -52,6 +53,7 @@ export type PurchaseOrderFormLabels = {
   approvedOrder: string;
   rejectedOrder: string;
   reopenedOrder: string;
+  selfApprovalHint: string;
 };
 
 type LineDraft = {
@@ -69,6 +71,7 @@ type Props = {
   initialOrder?: PurchaseOrderDetail;
   labels: PurchaseOrderFormLabels;
   lang: Lang;
+  demoUser: DemoUser;
 };
 
 function todayIso(): string {
@@ -111,12 +114,14 @@ export function PurchaseOrderForm({
   initialOrder,
   labels,
   lang,
+  demoUser,
 }: Props) {
   const router = useRouter();
   const isEdit = Boolean(initialOrder);
   const status = initialOrder?.status;
   const isReadOnly = isEdit && status !== "DRAFT";
-  const canApproveOrReject = isEdit && status === "SUBMITTED";
+  const isSelfCreated = isEdit && initialOrder?.createdBy === demoUser;
+  const canApproveOrReject = isEdit && status === "SUBMITTED" && !isSelfCreated;
   const canReopen = isEdit && status === "REJECTED";
 
   const activeSuppliers = suppliers.filter((s) => s.active);
@@ -227,7 +232,7 @@ export function PurchaseOrderForm({
 
       const res = await fetch(saveUrl, {
         method: saveMethod,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Demo-User": demoUser },
         body: JSON.stringify(payload),
       });
 
@@ -244,7 +249,7 @@ export function PurchaseOrderForm({
           `/api/purchasing/orders/${encodeURIComponent(saved.poNo)}/submit`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "X-Demo-User": demoUser },
             body: JSON.stringify({ version: saved.version }),
           },
         );
@@ -296,7 +301,7 @@ export function PurchaseOrderForm({
         `/api/purchasing/orders/${encodeURIComponent(initialOrder.poNo)}/${action}`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "X-Demo-User": demoUser },
           body: JSON.stringify(body),
         },
       );
@@ -411,6 +416,12 @@ export function PurchaseOrderForm({
           </Button>
         </div>
       </div>
+
+      {isSelfCreated && status === "SUBMITTED" && (
+        <p className="rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          {labels.selfApprovalHint}
+        </p>
+      )}
 
       {initialOrder?.status === "REJECTED" && initialOrder.rejectionReason && (
         <p className="rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">

@@ -1,3 +1,21 @@
+/**
+ * Demo user header sent on every backend call (read from the `demoUser` cookie), until
+ * Keycloak authentication (#5) is wired in. Duplicated from lib/demoUser.ts (rather than
+ * imported) so this module stays a dependency-free leaf that Node's test runner can load
+ * directly without an import-map for the `@/` path alias.
+ */
+const DEMO_USER_COOKIE = "demoUser";
+const DEFAULT_DEMO_USER = "buyer1";
+
+async function getDemoUser(): Promise<string> {
+  try {
+    const { cookies } = await import("next/headers");
+    return (await cookies()).get(DEMO_USER_COOKIE)?.value ?? DEFAULT_DEMO_USER;
+  } catch {
+    return DEFAULT_DEMO_USER;
+  }
+}
+
 export type Supplier = {
   id: number;
   supplierCode: string;
@@ -143,6 +161,7 @@ async function fetchList<T>(
       ? `${backend}${path}?q=${encodeURIComponent(trimmed)}`
       : `${backend}${path}`;
     const res = await fetch(url, {
+      headers: { "X-Demo-User": await getDemoUser() },
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
     });
@@ -244,6 +263,7 @@ export async function fetchPurchaseOrders(filter: PurchaseOrderFilter = {}): Pro
     const qs = params.toString();
     const url = qs ? `${backend}/api/purchasing/orders?${qs}` : `${backend}/api/purchasing/orders`;
     const res = await fetch(url, {
+      headers: { "X-Demo-User": await getDemoUser() },
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
     });
@@ -262,6 +282,7 @@ export async function fetchPurchaseOrders(filter: PurchaseOrderFilter = {}): Pro
 export async function fetchPurchaseOrder(poNo: string): Promise<PurchaseOrderDetail | "not_found" | null> {
   try {
     const res = await fetch(`${backend}/api/purchasing/orders/${encodeURIComponent(poNo)}`, {
+      headers: { "X-Demo-User": await getDemoUser() },
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
     });
@@ -315,6 +336,7 @@ export async function fetchAuditLogs(params: {
     const query = qs.toString();
     const url = query ? `${backend}/api/audit/logs?${query}` : `${backend}/api/audit/logs`;
     const res = await fetch(url, {
+      headers: { "X-Demo-User": await getDemoUser() },
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
     });
@@ -329,3 +351,4 @@ export async function fetchAuditLogs(params: {
     return null;
   }
 }
+

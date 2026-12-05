@@ -3,6 +3,7 @@ import {
   type PurchaseOrderFormLabels,
 } from "@/components/purchasing/PurchaseOrderForm";
 import { fetchItems, fetchPlants, fetchSuppliers } from "@/lib/api";
+import { getDemoUser } from "@/lib/demoUser";
 import { getLang, t, type Lang } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
@@ -50,15 +51,17 @@ function getFormLabels(lang: Lang): PurchaseOrderFormLabels {
     approvedOrder: t("approvedOrder", lang),
     rejectedOrder: t("rejectedOrder", lang),
     reopenedOrder: t("reopenedOrder", lang),
+    selfApprovalHint: t("selfApprovalHint", lang),
   };
 }
 
 export default async function NewPurchaseOrderPage() {
-  const [suppliers, plants, items, lang] = await Promise.all([
+  const [suppliers, plants, items, lang, demoUser] = await Promise.all([
     fetchSuppliers(),
     fetchPlants(),
     fetchItems(),
     getLang(),
+    getDemoUser(),
   ]);
 
   return (
@@ -78,6 +81,7 @@ export default async function NewPurchaseOrderPage() {
           items={items}
           labels={getFormLabels(lang)}
           lang={lang}
+          demoUser={demoUser}
         />
       )}
     </section>
