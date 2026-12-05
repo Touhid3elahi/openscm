@@ -12,4 +12,10 @@ public interface PurchaseOrderQuery {
      * transaction ends, serializing concurrent receipts against the same order. Requires an active transaction.
      */
     Optional<PurchaseOrderSnapshot> lockForReceipt(String poNo);
+
+    /**
+     * Same pessimistic row lock as {@link #lockForReceipt}, taken by invoice matching so concurrent invoices (and
+     * rematches) against the same order cannot over-bill. Requires an active transaction.
+     */
+    Optional<PurchaseOrderSnapshot> lockForInvoice(String poNo);
 }

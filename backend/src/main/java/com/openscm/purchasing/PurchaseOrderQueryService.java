@@ -28,11 +28,22 @@ class PurchaseOrderQueryService implements PurchaseOrderQuery {
         return mapper.findByPoNoForUpdate(poNo).map(this::toSnapshot);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<PurchaseOrderSnapshot> lockForInvoice(String poNo) {
+        return mapper.findByPoNoForUpdate(poNo).map(this::toSnapshot);
+    }
+
     private PurchaseOrderSnapshot toSnapshot(PurchaseOrder header) {
         List<PurchaseOrderSnapshot.Line> lines = mapper.findLinesByPoId(header.id()).stream()
-                .map(l -> new PurchaseOrderSnapshot.Line(l.lineNo(), l.itemCode(), l.quantity()))
+                .map(l -> new PurchaseOrderSnapshot.Line(l.lineNo(), l.itemCode(), l.quantity(), l.unitPrice()))
                 .toList();
         return new PurchaseOrderSnapshot(
-                header.poNo(), header.status(), header.supplierCode(), header.plantCode(), lines);
+                header.poNo(),
+                header.status(),
+                header.supplierCode(),
+                header.plantCode(),
+                header.currency(),
+                lines);
     }
 }
