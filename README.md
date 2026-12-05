@@ -18,6 +18,14 @@ Java 21 · Spring Boot 3 · Next.js + TypeScript · PostgreSQL · Redis · Kafka
 | `infra/` | Docker Compose, Keycloak realm, IaC |
 | `docs/adr/` | Architecture Decision Records |
 
+## Demo users
+
+Keycloak authentication (#5) isn't wired in yet. Until then, the portal's sidebar has a
+demo user switcher (`buyer1` / `buyer2` / `approver1`) so you can exercise rules that
+depend on "who is acting", such as a purchase order's approver needing to be different
+from its creator. The chosen user is stored in a cookie and sent as an `X-Demo-User`
+header on every backend request.
+
 ## Roadmap
 See [Milestones](../../milestones) and the [project board](https://github.com/users/Touhid3elahi/projects/1).
 
