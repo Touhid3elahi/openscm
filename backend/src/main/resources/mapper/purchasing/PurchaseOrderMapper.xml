@@ -4,7 +4,8 @@
 
     <sql id="orderColumns">
         id, po_no, supplier_code, plant_code, order_date, requested_delivery_date, remarks,
-        status, currency, total_amount, version, created_by, updated_by, created_at, updated_at
+        status, currency, total_amount, version, created_by, updated_by, created_at, updated_at,
+        approved_by, approved_at, rejection_reason
     </sql>
 
     <sql id="filterWhere">
@@ -125,5 +126,44 @@
          WHERE id = #{id}
            AND version = #{version}
            AND status = 'DRAFT'
+    </update>
+
+    <update id="approve">
+        UPDATE purchase_order
+           SET status       = 'APPROVED',
+               approved_by  = #{updatedBy},
+               approved_at  = CURRENT_TIMESTAMP,
+               version      = version + 1,
+               updated_by   = #{updatedBy},
+               updated_at   = CURRENT_TIMESTAMP
+         WHERE id = #{id}
+           AND version = #{version}
+           AND status = 'SUBMITTED'
+    </update>
+
+    <update id="reject">
+        UPDATE purchase_order
+           SET status           = 'REJECTED',
+               rejection_reason = #{rejectionReason},
+               version          = version + 1,
+               updated_by       = #{updatedBy},
+               updated_at       = CURRENT_TIMESTAMP
+         WHERE id = #{id}
+           AND version = #{version}
+           AND status = 'SUBMITTED'
+    </update>
+
+    <update id="reopen">
+        UPDATE purchase_order
+           SET status           = 'DRAFT',
+               approved_by      = NULL,
+               approved_at      = NULL,
+               rejection_reason = NULL,
+               version          = version + 1,
+               updated_by       = #{updatedBy},
+               updated_at       = CURRENT_TIMESTAMP
+         WHERE id = #{id}
+           AND version = #{version}
+           AND status = 'REJECTED'
     </update>
 </mapper>

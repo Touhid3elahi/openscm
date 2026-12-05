@@ -3,6 +3,7 @@ target/
 build/
 .gradle/
 *.class
+build_output.txt
 # Node / Next.js
 node_modules/
 .next/

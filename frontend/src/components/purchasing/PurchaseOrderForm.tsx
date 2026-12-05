@@ -3,10 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PurchaseOrderStatusBadge } from "@/components/purchasing/PurchaseOrderStatusBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Item, Plant, PurchaseOrderDetail, Supplier } from "@/lib/api";
+import type { DemoUser } from "@/lib/demoUser";
+import type { Lang } from "@/lib/i18n";
 
 export type PurchaseOrderFormLabels = {
   backToList: string;
@@ -14,6 +17,8 @@ export type PurchaseOrderFormLabels = {
   status: string;
   statusDraft: string;
   statusSubmitted: string;
+  statusApproved: string;
+  statusRejected: string;
   supplier: string;
   plant: string;
   orderDate: string;
@@ -37,6 +42,18 @@ export type PurchaseOrderFormLabels = {
   submittedOrder: string;
   selectOption: string;
   readOnlySubmitted: string;
+  approve: string;
+  reject: string;
+  reopen: string;
+  cancel: string;
+  approvedBy: string;
+  rejectionReason: string;
+  comment: string;
+  commentRequiredForReject: string;
+  approvedOrder: string;
+  rejectedOrder: string;
+  reopenedOrder: string;
+  selfApprovalHint: string;
 };
 
 type LineDraft = {
@@ -53,6 +70,8 @@ type Props = {
   items: Item[];
   initialOrder?: PurchaseOrderDetail;
   labels: PurchaseOrderFormLabels;
+  lang: Lang;
+  demoUser: DemoUser;
 };
 
 function todayIso(): string {
@@ -94,10 +113,16 @@ export function PurchaseOrderForm({
   items,
   initialOrder,
   labels,
+  lang,
+  demoUser,
 }: Props) {
   const router = useRouter();
   const isEdit = Boolean(initialOrder);
-  const isReadOnly = initialOrder?.status === "SUBMITTED";
+  const status = initialOrder?.status;
+  const isReadOnly = isEdit && status !== "DRAFT";
+  const isSelfCreated = isEdit && initialOrder?.createdBy === demoUser;
+  const canApproveOrReject = isEdit && status === "SUBMITTED" && !isSelfCreated;
+  const canReopen = isEdit && status === "REJECTED";
 
   const activeSuppliers = suppliers.filter((s) => s.active);
   const activePlants = plants.filter((p) => p.active);
@@ -142,6 +167,8 @@ export function PurchaseOrderForm({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [showRejectDialog, setShowRejectDialog] = useState(false);
+  const [rejectComment, setRejectComment] = useState("");
 
   const lineAmounts = lines.map((l) =>
     roundToCurrency(parseNumber(l.quantity) * parseNumber(l.unitPrice), currency),
@@ -205,7 +232,7 @@ export function PurchaseOrderForm({
 
       const res = await fetch(saveUrl, {
         method: saveMethod,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Demo-User": demoUser },
         body: JSON.stringify(payload),
       });
 
@@ -222,7 +249,7 @@ export function PurchaseOrderForm({
           `/api/purchasing/orders/${encodeURIComponent(saved.poNo)}/submit`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "X-Demo-User": demoUser },
             body: JSON.stringify({ version: saved.version }),
           },
         );
@@ -252,6 +279,63 @@ export function PurchaseOrderForm({
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function performApprovalAction(
+    action: "approve" | "reject" | "reopen",
+    comment?: string,
+  ) {
+    if (!initialOrder || submitting) return;
+    setSubmitting(true);
+    setErrorMsg(null);
+    setFieldErrors({});
+    setNotice(null);
+
+    try {
+      const body: { version: number; comment?: string } = { version };
+      if (action !== "reopen") {
+        body.comment = comment ?? undefined;
+      }
+
+      const res = await fetch(
+        `/api/purchasing/orders/${encodeURIComponent(initialOrder.poNo)}/${action}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Demo-User": demoUser },
+          body: JSON.stringify(body),
+        },
+      );
+
+      if (!res.ok) {
+        await handleErrorResponse(res);
+        return;
+      }
+
+      const updated: PurchaseOrderDetail = await res.json();
+      setVersion(updated.version);
+      setNotice(
+        action === "approve"
+          ? labels.approvedOrder
+          : action === "reject"
+            ? labels.rejectedOrder
+            : labels.reopenedOrder,
+      );
+      setShowRejectDialog(false);
+      setRejectComment("");
+      router.refresh();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Request failed");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function confirmReject() {
+    if (!rejectComment.trim()) {
+      setErrorMsg(labels.commentRequiredForReject);
+      return;
+    }
+    void performApprovalAction("reject", rejectComment.trim());
   }
 
   async function handleErrorResponse(res: Response) {
@@ -286,28 +370,115 @@ export function PurchaseOrderForm({
             </span>
           )}
           {initialOrder && (
-            <span
-              className={`rounded px-2 py-0.5 text-xs font-medium ${
-                initialOrder.status === "SUBMITTED"
-                  ? "bg-blue-100 text-blue-800"
-                  : "bg-amber-100 text-amber-800"
-              }`}
-            >
-              {initialOrder.status === "SUBMITTED"
-                ? labels.statusSubmitted
-                : labels.statusDraft}
-            </span>
+            <PurchaseOrderStatusBadge status={initialOrder.status} lang={lang} />
           )}
         </div>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/purchasing/orders">{labels.backToList}</Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          {canApproveOrReject && (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                disabled={submitting}
+                onClick={() => void performApprovalAction("approve")}
+                className="bg-green-700 text-white hover:bg-green-800"
+              >
+                {labels.approve}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={submitting}
+                onClick={() => {
+                  setRejectComment("");
+                  setShowRejectDialog(true);
+                }}
+                className="border-red-300 text-red-700 hover:bg-red-50"
+              >
+                {labels.reject}
+              </Button>
+            </>
+          )}
+          {canReopen && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={submitting}
+              onClick={() => void performApprovalAction("reopen")}
+              className="bg-blue-800 text-white hover:bg-blue-900"
+            >
+              {labels.reopen}
+            </Button>
+          )}
+          <Button asChild variant="outline" size="sm">
+            <Link href="/purchasing/orders">{labels.backToList}</Link>
+          </Button>
+        </div>
       </div>
+
+      {isSelfCreated && status === "SUBMITTED" && (
+        <p className="rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          {labels.selfApprovalHint}
+        </p>
+      )}
+
+      {initialOrder?.status === "REJECTED" && initialOrder.rejectionReason && (
+        <p className="rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <span className="font-medium">{labels.rejectionReason}:</span> {initialOrder.rejectionReason}
+        </p>
+      )}
+
+      {initialOrder?.status === "APPROVED" && initialOrder.approvedBy && (
+        <p className="rounded border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+          <span className="font-medium">{labels.approvedBy}:</span> {initialOrder.approvedBy}
+        </p>
+      )}
 
       {isReadOnly && (
         <p className="rounded border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
           {labels.readOnlySubmitted}
         </p>
+      )}
+
+      {showRejectDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="w-full max-w-md space-y-4 rounded-lg bg-white p-5 shadow-lg">
+            <h3 className="text-base font-semibold text-slate-800">{labels.reject}</h3>
+            <div className="space-y-1.5">
+              <Label htmlFor="rejectComment">{labels.comment}</Label>
+              <textarea
+                id="rejectComment"
+                value={rejectComment}
+                onChange={(e) => setRejectComment(e.target.value)}
+                maxLength={500}
+                required
+                rows={3}
+                className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={submitting}
+                onClick={() => setShowRejectDialog(false)}
+              >
+                {labels.cancel}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={submitting}
+                onClick={confirmReject}
+                className="bg-red-700 text-white hover:bg-red-800"
+              >
+                {labels.reject}
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
 
       {notice && (

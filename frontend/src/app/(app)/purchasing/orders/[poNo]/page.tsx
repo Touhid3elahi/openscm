@@ -12,6 +12,7 @@ import {
   fetchPurchaseOrder,
   fetchSuppliers,
 } from "@/lib/api";
+import { getDemoUser } from "@/lib/demoUser";
 import { getLang, t, type Lang } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,8 @@ function getFormLabels(lang: Lang): PurchaseOrderFormLabels {
     status: t("status", lang),
     statusDraft: t("statusDraft", lang),
     statusSubmitted: t("statusSubmitted", lang),
+    statusApproved: t("statusApproved", lang),
+    statusRejected: t("statusRejected", lang),
     supplier: t("supplier", lang),
     plant: t("plant", lang),
     orderDate: t("orderDate", lang),
@@ -46,6 +49,18 @@ function getFormLabels(lang: Lang): PurchaseOrderFormLabels {
     submittedOrder: t("submittedOrder", lang),
     selectOption: t("selectOption", lang),
     readOnlySubmitted: t("readOnlySubmitted", lang),
+    approve: t("approve", lang),
+    reject: t("reject", lang),
+    reopen: t("reopen", lang),
+    cancel: t("cancel", lang),
+    approvedBy: t("approvedBy", lang),
+    rejectionReason: t("rejectionReason", lang),
+    comment: t("comment", lang),
+    commentRequiredForReject: t("commentRequiredForReject", lang),
+    approvedOrder: t("approvedOrder", lang),
+    rejectedOrder: t("rejectedOrder", lang),
+    reopenedOrder: t("reopenedOrder", lang),
+    selfApprovalHint: t("selfApprovalHint", lang),
   };
 }
 
@@ -55,13 +70,14 @@ export default async function PurchaseOrderDetailPage({
   params: Promise<{ poNo: string }>;
 }) {
   const { poNo } = await params;
-  const [order, auditPage, suppliers, plants, items, lang] = await Promise.all([
+  const [order, auditPage, suppliers, plants, items, lang, demoUser] = await Promise.all([
     fetchPurchaseOrder(poNo),
     fetchAuditLogs({ entityType: "PURCHASE_ORDER", entityKey: poNo, size: 50 }),
     fetchSuppliers(),
     fetchPlants(),
     fetchItems(),
     getLang(),
+    getDemoUser(),
   ]);
 
   return (
@@ -89,6 +105,8 @@ export default async function PurchaseOrderDetailPage({
             items={items}
             initialOrder={order}
             labels={getFormLabels(lang)}
+            lang={lang}
+            demoUser={demoUser}
           />
           <AuditHistorySection logs={auditPage ? auditPage.content : null} lang={lang} />
         </>

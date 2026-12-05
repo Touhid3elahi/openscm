@@ -27,6 +27,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @EnableScenarios
 class AuditLogApiTests {
 
+    private static final String DEMO_USER_HEADER = "X-Demo-User";
+
     @Autowired
     MockMvc mockMvc;
 
@@ -167,6 +169,56 @@ class AuditLogApiTests {
                         .count()));
     }
 
+    @Test
+    void recordsAuditRowsForApproveRejectAndReopen() throws Exception {
+        String approvedPoNo = createDraftPo("buyer1");
+        submitDraftPo(approvedPoNo, "buyer1");
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                assertEquals(2, auditLogMapper.countAll("PURCHASE_ORDER", approvedPoNo)));
+
+        mockMvc.perform(post("/api/purchasing/orders/" + approvedPoNo + "/approve")
+                        .header(DEMO_USER_HEADER, "approver1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "version": 1 }
+                                """))
+                .andExpect(status().isOk());
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                assertEquals(3, auditLogMapper.countAll("PURCHASE_ORDER", approvedPoNo)));
+        assertEquals(1, auditLogMapper.findAll("PURCHASE_ORDER", approvedPoNo, 10, 0).stream()
+                .filter(row -> "PurchaseOrderApproved".equals(row.eventType()))
+                .count());
+
+        String rejectedPoNo = createDraftPo("buyer1");
+        submitDraftPo(rejectedPoNo, "buyer1");
+
+        mockMvc.perform(post("/api/purchasing/orders/" + rejectedPoNo + "/reject")
+                        .header(DEMO_USER_HEADER, "approver1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "version": 1, "comment": "fix pricing" }
+                                """))
+                .andExpect(status().isOk());
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                assertEquals(3, auditLogMapper.countAll("PURCHASE_ORDER", rejectedPoNo)));
+
+        mockMvc.perform(post("/api/purchasing/orders/" + rejectedPoNo + "/reopen")
+                        .header(DEMO_USER_HEADER, "buyer1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "version": 2 }
+                                """))
+                .andExpect(status().isOk());
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                assertEquals(4, auditLogMapper.countAll("PURCHASE_ORDER", rejectedPoNo)));
+        var rejectedPoRows = auditLogMapper.findAll("PURCHASE_ORDER", rejectedPoNo, 10, 0);
+        assertEquals(1, rejectedPoRows.stream().filter(row -> "PurchaseOrderRejected".equals(row.eventType())).count());
+        assertEquals(1, rejectedPoRows.stream().filter(row -> "PurchaseOrderReopened".equals(row.eventType())).count());
+    }
+
     private String createDraftPo() throws Exception {
         String createBody = """
                 {
@@ -190,9 +242,47 @@ class AuditLogApiTests {
         return objectMapper.readTree(createdJson).get("poNo").asText();
     }
 
+    private String createDraftPo(String actor) throws Exception {
+        String createBody = """
+                {
+                  "supplierCode": "SUP001",
+                  "plantCode": "PLT001",
+                  "orderDate": "2026-11-18",
+                  "lines": [
+                    { "itemCode": "ITM001", "quantity": 1, "unitPrice": 100 }
+                  ]
+                }
+                """;
+
+        String createdJson = mockMvc.perform(post("/api/purchasing/orders")
+                        .header(DEMO_USER_HEADER, actor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBody))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        return objectMapper.readTree(createdJson).get("poNo").asText();
+    }
+
     private void submitDraftPo(String poNo) {
         try {
             mockMvc.perform(post("/api/purchasing/orders/" + poNo + "/submit")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    { "version": 0 }
+                                    """))
+                    .andExpect(status().isOk());
+        } catch (Exception ex) {
+            throw new RuntimeException(ex);
+        }
+    }
+
+    private void submitDraftPo(String poNo, String actor) {
+        try {
+            mockMvc.perform(post("/api/purchasing/orders/" + poNo + "/submit")
+                            .header(DEMO_USER_HEADER, actor)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
                                     { "version": 0 }

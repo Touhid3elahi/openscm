@@ -55,4 +55,12 @@ class PurchasingExceptionHandler {
         problem.setProperty("code", ex.getCode());
         return problem;
     }
+
+    @ExceptionHandler(SelfApprovalNotAllowedException.class)
+    ProblemDetail handleSelfApproval(SelfApprovalNotAllowedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        problem.setTitle("Purchase Order Approval Forbidden");
+        problem.setProperty("code", ex.getCode());
+        return problem;
+    }
 }

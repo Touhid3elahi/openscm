@@ -4,7 +4,10 @@ import java.time.Instant;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.openscm.purchasing.PurchaseOrderApproved;
 import com.openscm.purchasing.PurchaseOrderCreated;
+import com.openscm.purchasing.PurchaseOrderRejected;
+import com.openscm.purchasing.PurchaseOrderReopened;
 import com.openscm.purchasing.PurchaseOrderSubmitted;
 import com.openscm.purchasing.PurchaseOrderUpdated;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -36,6 +39,21 @@ class PurchaseOrderAuditListener {
     @ApplicationModuleListener
     void on(PurchaseOrderSubmitted event) {
         record("PurchaseOrderSubmitted", event.poId(), event.poNo(), event.actor(), event.occurredAt(), event);
+    }
+
+    @ApplicationModuleListener
+    void on(PurchaseOrderApproved event) {
+        record("PurchaseOrderApproved", event.poId(), event.poNo(), event.actor(), event.occurredAt(), event);
+    }
+
+    @ApplicationModuleListener
+    void on(PurchaseOrderRejected event) {
+        record("PurchaseOrderRejected", event.poId(), event.poNo(), event.actor(), event.occurredAt(), event);
+    }
+
+    @ApplicationModuleListener
+    void on(PurchaseOrderReopened event) {
+        record("PurchaseOrderReopened", event.poId(), event.poNo(), event.actor(), event.occurredAt(), event);
     }
 
     private void record(

@@ -63,6 +63,17 @@ class PurchaseOrderController {
     record SubmitPurchaseOrderRequest(@NotNull Integer version) {
     }
 
+    record ApprovePurchaseOrderRequest(@NotNull Integer version, @Size(max = 500) String comment) {
+    }
+
+    record RejectPurchaseOrderRequest(
+            @NotNull Integer version,
+            @NotBlank @Size(max = 500) String comment) {
+    }
+
+    record ReopenPurchaseOrderRequest(@NotNull Integer version) {
+    }
+
     @PostMapping
     ResponseEntity<PurchaseOrderDetail> create(@Valid @RequestBody CreatePurchaseOrderRequest request) {
         PurchaseOrderDetail created = service.create(toSaveInput(
@@ -98,6 +109,27 @@ class PurchaseOrderController {
             @PathVariable String poNo,
             @Valid @RequestBody SubmitPurchaseOrderRequest request) {
         return ResponseEntity.of(service.submit(poNo, request.version()));
+    }
+
+    @PostMapping("/{poNo}/approve")
+    ResponseEntity<PurchaseOrderDetail> approve(
+            @PathVariable String poNo,
+            @Valid @RequestBody ApprovePurchaseOrderRequest request) {
+        return ResponseEntity.of(service.approve(poNo, request.version(), request.comment()));
+    }
+
+    @PostMapping("/{poNo}/reject")
+    ResponseEntity<PurchaseOrderDetail> reject(
+            @PathVariable String poNo,
+            @Valid @RequestBody RejectPurchaseOrderRequest request) {
+        return ResponseEntity.of(service.reject(poNo, request.version(), request.comment()));
+    }
+
+    @PostMapping("/{poNo}/reopen")
+    ResponseEntity<PurchaseOrderDetail> reopen(
+            @PathVariable String poNo,
+            @Valid @RequestBody ReopenPurchaseOrderRequest request) {
+        return ResponseEntity.of(service.reopen(poNo, request.version()));
     }
 
     @GetMapping

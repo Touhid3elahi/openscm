@@ -20,5 +20,8 @@ public record PurchaseOrder(
         String createdBy,
         String updatedBy,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt) {
+        LocalDateTime updatedAt,
+        String approvedBy,
+        LocalDateTime approvedAt,
+        String rejectionReason) {
 }

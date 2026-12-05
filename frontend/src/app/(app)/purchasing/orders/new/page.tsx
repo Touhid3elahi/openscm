@@ -3,6 +3,7 @@ import {
   type PurchaseOrderFormLabels,
 } from "@/components/purchasing/PurchaseOrderForm";
 import { fetchItems, fetchPlants, fetchSuppliers } from "@/lib/api";
+import { getDemoUser } from "@/lib/demoUser";
 import { getLang, t, type Lang } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,8 @@ function getFormLabels(lang: Lang): PurchaseOrderFormLabels {
     status: t("status", lang),
     statusDraft: t("statusDraft", lang),
     statusSubmitted: t("statusSubmitted", lang),
+    statusApproved: t("statusApproved", lang),
+    statusRejected: t("statusRejected", lang),
     supplier: t("supplier", lang),
     plant: t("plant", lang),
     orderDate: t("orderDate", lang),
@@ -37,15 +40,28 @@ function getFormLabels(lang: Lang): PurchaseOrderFormLabels {
     submittedOrder: t("submittedOrder", lang),
     selectOption: t("selectOption", lang),
     readOnlySubmitted: t("readOnlySubmitted", lang),
+    approve: t("approve", lang),
+    reject: t("reject", lang),
+    reopen: t("reopen", lang),
+    cancel: t("cancel", lang),
+    approvedBy: t("approvedBy", lang),
+    rejectionReason: t("rejectionReason", lang),
+    comment: t("comment", lang),
+    commentRequiredForReject: t("commentRequiredForReject", lang),
+    approvedOrder: t("approvedOrder", lang),
+    rejectedOrder: t("rejectedOrder", lang),
+    reopenedOrder: t("reopenedOrder", lang),
+    selfApprovalHint: t("selfApprovalHint", lang),
   };
 }
 
 export default async function NewPurchaseOrderPage() {
-  const [suppliers, plants, items, lang] = await Promise.all([
+  const [suppliers, plants, items, lang, demoUser] = await Promise.all([
     fetchSuppliers(),
     fetchPlants(),
     fetchItems(),
     getLang(),
+    getDemoUser(),
   ]);
 
   return (
@@ -64,6 +80,8 @@ export default async function NewPurchaseOrderPage() {
           plants={plants}
           items={items}
           labels={getFormLabels(lang)}
+          lang={lang}
+          demoUser={demoUser}
         />
       )}
     </section>

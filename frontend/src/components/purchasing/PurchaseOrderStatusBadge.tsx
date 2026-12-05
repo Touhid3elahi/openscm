@@ -15,6 +15,20 @@ export function PurchaseOrderStatusBadge({
       </span>
     );
   }
+  if (status === "APPROVED") {
+    return (
+      <span className="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
+        {t("statusApproved", lang)}
+      </span>
+    );
+  }
+  if (status === "REJECTED") {
+    return (
+      <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
+        {t("statusRejected", lang)}
+      </span>
+    );
+  }
   return (
     <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
       {t("statusDraft", lang)}
