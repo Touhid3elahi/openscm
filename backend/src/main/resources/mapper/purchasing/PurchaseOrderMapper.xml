@@ -74,6 +74,13 @@
          WHERE po_no = #{poNo}
     </select>
 
+    <select id="findByPoNoForUpdate" resultType="com.openscm.purchasing.PurchaseOrder">
+        SELECT <include refid="orderColumns"/>
+          FROM purchase_order
+         WHERE po_no = #{poNo}
+           FOR UPDATE
+    </select>
+
     <select id="findLinesByPoId" resultType="com.openscm.purchasing.PurchaseOrderLine">
         SELECT id, po_id, line_no, item_code, quantity, unit_price, amount, delivery_date
           FROM purchase_order_line
@@ -151,6 +158,17 @@
          WHERE id = #{id}
            AND version = #{version}
            AND status = 'SUBMITTED'
+    </update>
+
+    <update id="applyReceiptStatus">
+        UPDATE purchase_order
+           SET status     = #{status},
+               version    = version + 1,
+               updated_by = #{updatedBy},
+               updated_at = CURRENT_TIMESTAMP
+         WHERE id = #{id}
+           AND status IN ('APPROVED', 'PARTIALLY_RECEIVED')
+           AND status &lt;&gt; #{status}
     </update>
 
     <update id="reopen">

@@ -16,6 +16,8 @@ function eventLabel(eventType: string, lang: Lang): string {
       return t("eventPurchaseOrderRejected", lang);
     case "PurchaseOrderReopened":
       return t("eventPurchaseOrderReopened", lang);
+    case "PurchaseOrderReceiptStatusChanged":
+      return t("eventPurchaseOrderReceiptStatusChanged", lang);
     default:
       return eventType;
   }

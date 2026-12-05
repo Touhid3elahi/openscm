@@ -41,6 +41,8 @@ interface PurchaseOrderMapper {
 
     Optional<PurchaseOrder> findByPoNo(@Param("poNo") String poNo);
 
+    Optional<PurchaseOrder> findByPoNoForUpdate(@Param("poNo") String poNo);
+
     List<PurchaseOrderLine> findLinesByPoId(@Param("poId") long poId);
 
     List<PurchaseOrder> findAll(
@@ -86,6 +88,11 @@ interface PurchaseOrderMapper {
             @Param("id") long id,
             @Param("version") int version,
             @Param("rejectionReason") String rejectionReason,
+            @Param("updatedBy") String updatedBy);
+
+    int applyReceiptStatus(
+            @Param("id") long id,
+            @Param("status") PurchaseOrderStatus status,
             @Param("updatedBy") String updatedBy);
 
     int reopen(

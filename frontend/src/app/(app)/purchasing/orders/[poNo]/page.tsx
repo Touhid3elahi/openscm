@@ -5,8 +5,10 @@ import {
   type PurchaseOrderFormLabels,
 } from "@/components/purchasing/PurchaseOrderForm";
 import { Button } from "@/components/ui/button";
+import { GoodsReceiptSection } from "@/components/receiving/GoodsReceiptSection";
 import {
   fetchAuditLogs,
+  fetchGoodsReceipts,
   fetchItems,
   fetchPlants,
   fetchPurchaseOrder,
@@ -70,9 +72,10 @@ export default async function PurchaseOrderDetailPage({
   params: Promise<{ poNo: string }>;
 }) {
   const { poNo } = await params;
-  const [order, auditPage, suppliers, plants, items, lang, demoUser] = await Promise.all([
+  const [order, auditPage, receiptsPage, suppliers, plants, items, lang, demoUser] = await Promise.all([
     fetchPurchaseOrder(poNo),
     fetchAuditLogs({ entityType: "PURCHASE_ORDER", entityKey: poNo, size: 50 }),
+    fetchGoodsReceipts({ poNo, size: 50 }),
     fetchSuppliers(),
     fetchPlants(),
     fetchItems(),
@@ -107,6 +110,12 @@ export default async function PurchaseOrderDetailPage({
             labels={getFormLabels(lang)}
             lang={lang}
             demoUser={demoUser}
+          />
+          <GoodsReceiptSection
+            poNo={order.poNo}
+            status={order.status}
+            receipts={receiptsPage ? receiptsPage.content : null}
+            lang={lang}
           />
           <AuditHistorySection logs={auditPage ? auditPage.content : null} lang={lang} />
         </>

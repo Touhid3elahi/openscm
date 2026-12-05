@@ -46,7 +46,13 @@ export type Plant = {
   createdAt: string;
 };
 
-export type PurchaseOrderStatus = "DRAFT" | "SUBMITTED" | "APPROVED" | "REJECTED";
+export type PurchaseOrderStatus =
+  | "DRAFT"
+  | "SUBMITTED"
+  | "APPROVED"
+  | "REJECTED"
+  | "PARTIALLY_RECEIVED"
+  | "RECEIVED";
 
 export type PurchaseOrder = {
   id: number;
@@ -110,6 +116,39 @@ export type AuditLogPage = {
   size: number;
   totalElements: number;
   totalPages: number;
+};
+
+export type GoodsReceipt = {
+  id: number;
+  grNo: string;
+  poNo: string;
+  receivedDate: string;
+  receivedBy: string;
+  remarks: string | null;
+  createdAt: string;
+  version: number;
+};
+
+export type GoodsReceiptPage = {
+  content: GoodsReceipt[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export type ReceiptProgressLine = {
+  poLineNo: number;
+  itemCode: string;
+  orderedQty: number;
+  receivedQty: number;
+  remainingQty: number;
+};
+
+export type ReceiptProgress = {
+  poNo: string;
+  status: PurchaseOrderStatus;
+  lines: ReceiptProgressLine[];
 };
 
 const backend = process.env.BACKEND_URL ?? "http://localhost:8081";
@@ -191,7 +230,8 @@ export async function fetchPlants(q?: string): Promise<Plant[] | null> {
 }
 
 function isPurchaseOrderStatus(value: unknown): value is PurchaseOrderStatus {
-  return value === "DRAFT" || value === "SUBMITTED" || value === "APPROVED" || value === "REJECTED";
+  return value === "DRAFT" || value === "SUBMITTED" || value === "APPROVED" || value === "REJECTED"
+    || value === "PARTIALLY_RECEIVED" || value === "RECEIVED";
 }
 
 function isPurchaseOrder(value: unknown): value is PurchaseOrder {
@@ -348,6 +388,92 @@ export async function fetchAuditLogs(params: {
     return data;
   } catch (error) {
     console.error("Unable to load audit logs.", error);
+    return null;
+  }
+}
+
+function isGoodsReceipt(value: unknown): value is GoodsReceipt {
+  return typeof value === "object" && value !== null
+    && "id" in value && typeof value.id === "number"
+    && "grNo" in value && typeof value.grNo === "string"
+    && "poNo" in value && typeof value.poNo === "string"
+    && "receivedDate" in value && typeof value.receivedDate === "string"
+    && "receivedBy" in value && typeof value.receivedBy === "string"
+    && "remarks" in value && (value.remarks === null || typeof value.remarks === "string")
+    && "createdAt" in value && typeof value.createdAt === "string"
+    && "version" in value && typeof value.version === "number";
+}
+
+function isGoodsReceiptPage(value: unknown): value is GoodsReceiptPage {
+  return typeof value === "object" && value !== null
+    && "content" in value && Array.isArray(value.content) && value.content.every(isGoodsReceipt)
+    && "page" in value && typeof value.page === "number"
+    && "size" in value && typeof value.size === "number"
+    && "totalElements" in value && typeof value.totalElements === "number"
+    && "totalPages" in value && typeof value.totalPages === "number";
+}
+
+function isReceiptProgressLine(value: unknown): value is ReceiptProgressLine {
+  return typeof value === "object" && value !== null
+    && "poLineNo" in value && typeof value.poLineNo === "number"
+    && "itemCode" in value && typeof value.itemCode === "string"
+    && "orderedQty" in value && typeof value.orderedQty === "number"
+    && "receivedQty" in value && typeof value.receivedQty === "number"
+    && "remainingQty" in value && typeof value.remainingQty === "number";
+}
+
+function isReceiptProgress(value: unknown): value is ReceiptProgress {
+  return typeof value === "object" && value !== null
+    && "poNo" in value && typeof value.poNo === "string"
+    && "status" in value && isPurchaseOrderStatus(value.status)
+    && "lines" in value && Array.isArray(value.lines) && value.lines.every(isReceiptProgressLine);
+}
+
+export async function fetchGoodsReceipts(params: {
+  poNo?: string;
+  page?: number;
+  size?: number;
+} = {}): Promise<GoodsReceiptPage | null> {
+  try {
+    const qs = new URLSearchParams();
+    if (params.poNo?.trim()) qs.set("poNo", params.poNo.trim());
+    if (params.page !== undefined) qs.set("page", String(params.page));
+    if (params.size !== undefined) qs.set("size", String(params.size));
+    const query = qs.toString();
+    const url = query ? `${backend}/api/receiving/receipts?${query}` : `${backend}/api/receiving/receipts`;
+    const res = await fetch(url, {
+      headers: { "X-Demo-User": await getDemoUser() },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error(`Receiving API returned HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    if (!isGoodsReceiptPage(data)) {
+      throw new Error("Receiving API returned an invalid page response");
+    }
+    return data;
+  } catch (error) {
+    console.error("Unable to load goods receipts.", error);
+    return null;
+  }
+}
+
+export async function fetchReceiptProgress(poNo: string): Promise<ReceiptProgress | "not_found" | null> {
+  try {
+    const res = await fetch(`${backend}/api/receiving/orders/${encodeURIComponent(poNo)}/progress`, {
+      headers: { "X-Demo-User": await getDemoUser() },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.status === 404) return "not_found";
+    if (!res.ok) throw new Error(`Receiving API returned HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    if (!isReceiptProgress(data)) {
+      throw new Error("Receiving API returned an invalid progress response");
+    }
+    return data;
+  } catch (error) {
+    console.error("Unable to load receipt progress.", error);
     return null;
   }
 }

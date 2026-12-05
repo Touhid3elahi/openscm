@@ -6,6 +6,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.openscm.purchasing.PurchaseOrderApproved;
 import com.openscm.purchasing.PurchaseOrderCreated;
+import com.openscm.purchasing.PurchaseOrderReceiptStatusChanged;
 import com.openscm.purchasing.PurchaseOrderRejected;
 import com.openscm.purchasing.PurchaseOrderReopened;
 import com.openscm.purchasing.PurchaseOrderSubmitted;
@@ -54,6 +55,11 @@ class PurchaseOrderAuditListener {
     @ApplicationModuleListener
     void on(PurchaseOrderReopened event) {
         record("PurchaseOrderReopened", event.poId(), event.poNo(), event.actor(), event.occurredAt(), event);
+    }
+
+    @ApplicationModuleListener
+    void on(PurchaseOrderReceiptStatusChanged event) {
+        record("PurchaseOrderReceiptStatusChanged", event.poId(), event.poNo(), event.actor(), event.occurredAt(), event);
     }
 
     private void record(
