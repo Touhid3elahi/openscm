@@ -3,6 +3,8 @@ import { test } from "node:test";
 import {
   fetchAuditLogs,
   fetchBillingProgress,
+  fetchEdiMessageRaw,
+  fetchEdiMessages,
   fetchGoodsReceipts,
   fetchInvoice,
   fetchInvoices,
@@ -327,4 +329,40 @@ test("loads audit logs with entityType and entityKey filters", async (t) => {
   assert.ok(urls[0].includes("entityType=PURCHASE_ORDER"));
   assert.ok(urls[0].includes("entityKey=PO-2026-000001"));
   assert.ok(urls[0].includes("size=50"));
+});
+
+test("loads EDI messages with filters and raw X12 text", async (t) => {
+  const message = {
+    id: 5,
+    direction: "OUT",
+    transactionSet: "850",
+    poNo: "PO-2026-000001",
+    controlNumber: "000000001",
+    status: "GENERATED",
+    createdAt: "2026-11-18T09:30:00",
+  };
+  const page = { content: [message], page: 0, size: 20, totalElements: 1, totalPages: 1 };
+  const urls = [];
+  const fetchMock = t.mock.method(globalThis, "fetch", async (url) => {
+    urls.push(String(url));
+    return Response.json(page);
+  });
+  assert.deepEqual(await fetchEdiMessages({ poNo: "PO-2026-000001", type: "850", size: 20 }), page);
+  assert.ok(urls[0].includes("/api/edi/messages?"));
+  assert.ok(urls[0].includes("poNo=PO-2026-000001"));
+  assert.ok(urls[0].includes("type=850"));
+
+  fetchMock.mock.mockImplementation(async () => Response.json({ ...page, content: [{ ...message, status: "LOST" }] }));
+  assert.equal(await fetchEdiMessages(), null);
+
+  fetchMock.mock.mockImplementation(async () => new Response("ISA*00*", {
+    headers: { "Content-Disposition": "attachment; filename=\"850.x12\"" },
+  }));
+  assert.deepEqual(await fetchEdiMessageRaw("5"), {
+    body: "ISA*00*",
+    contentDisposition: "attachment; filename=\"850.x12\"",
+  });
+
+  fetchMock.mock.mockImplementation(async () => new Response("", { status: 404 }));
+  assert.equal(await fetchEdiMessageRaw("999"), "not_found");
 });

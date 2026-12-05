@@ -731,3 +731,98 @@ export async function fetchBillingProgress(poNo: string): Promise<BillingProgres
   }
 }
 
+export type EdiMessageStatus = "GENERATED" | "SENT" | "FAILED";
+
+/** Stored EDI message without payload (list view). */
+export type EdiMessage = {
+  id: number;
+  direction: "OUT";
+  transactionSet: string;
+  poNo: string;
+  controlNumber: string;
+  status: EdiMessageStatus;
+  createdAt: string;
+};
+
+export type EdiMessagePage = {
+  content: EdiMessage[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+function isEdiMessageStatus(value: unknown): value is EdiMessageStatus {
+  return value === "GENERATED" || value === "SENT" || value === "FAILED";
+}
+
+function isEdiMessage(value: unknown): value is EdiMessage {
+  return typeof value === "object" && value !== null
+    && "id" in value && typeof value.id === "number"
+    && "direction" in value && value.direction === "OUT"
+    && "transactionSet" in value && typeof value.transactionSet === "string"
+    && "poNo" in value && typeof value.poNo === "string"
+    && "controlNumber" in value && typeof value.controlNumber === "string"
+    && "status" in value && isEdiMessageStatus(value.status)
+    && "createdAt" in value && typeof value.createdAt === "string";
+}
+
+function isEdiMessagePage(value: unknown): value is EdiMessagePage {
+  return typeof value === "object" && value !== null
+    && "content" in value && Array.isArray(value.content) && value.content.every(isEdiMessage)
+    && "page" in value && typeof value.page === "number"
+    && "size" in value && typeof value.size === "number"
+    && "totalElements" in value && typeof value.totalElements === "number"
+    && "totalPages" in value && typeof value.totalPages === "number";
+}
+
+export async function fetchEdiMessages(params: {
+  poNo?: string;
+  type?: string;
+  page?: number;
+  size?: number;
+} = {}): Promise<EdiMessagePage | null> {
+  try {
+    const qs = new URLSearchParams();
+    if (params.poNo?.trim()) qs.set("poNo", params.poNo.trim());
+    if (params.type?.trim()) qs.set("type", params.type.trim());
+    if (params.page !== undefined) qs.set("page", String(params.page));
+    if (params.size !== undefined) qs.set("size", String(params.size));
+    const query = qs.toString();
+    const url = query ? `${backend}/api/edi/messages?${query}` : `${backend}/api/edi/messages`;
+    const res = await fetch(url, {
+      headers: { "X-Demo-User": await getDemoUser() },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error(`EDI API returned HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    if (!isEdiMessagePage(data)) {
+      throw new Error("EDI API returned an invalid page response");
+    }
+    return data;
+  } catch (error) {
+    console.error("Unable to load EDI messages.", error);
+    return null;
+  }
+}
+
+/** Raw X12 text of one stored message; "not_found" for 404, null on backend failure. */
+export async function fetchEdiMessageRaw(
+  id: string,
+): Promise<{ body: string; contentDisposition: string | null } | "not_found" | null> {
+  try {
+    const res = await fetch(`${backend}/api/edi/messages/${encodeURIComponent(id)}/raw`, {
+      headers: { "X-Demo-User": await getDemoUser() },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.status === 404) return "not_found";
+    if (!res.ok) throw new Error(`EDI API returned HTTP ${res.status}`);
+    return { body: await res.text(), contentDisposition: res.headers.get("Content-Disposition") };
+  } catch (error) {
+    console.error("Unable to load EDI message.", error);
+    return null;
+  }
+}
+

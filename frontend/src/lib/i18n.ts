@@ -215,6 +215,15 @@ const dict = {
     ja: "自分が作成した発注は承認・却下できません。サイドバーで別のデモユーザーに切り替えてください。",
     en: "You can't approve or reject a purchase order you created yourself. Switch to a different demo user in the sidebar.",
   },
+  ediMessages: { ja: "EDIメッセージ", en: "EDI messages" },
+  noEdiMessages: { ja: "EDIメッセージがありません。", en: "No EDI messages found." },
+  transactionSet: { ja: "取引セット", en: "Transaction set" },
+  purchaseOrderEdi850: { ja: "発注 (850)", en: "Purchase order (850)" },
+  controlNumber: { ja: "制御番号", en: "Control number" },
+  download: { ja: "ダウンロード", en: "Download" },
+  ediStatusGenerated: { ja: "生成済み", en: "Generated" },
+  ediStatusSent: { ja: "送信済み", en: "Sent" },
+  ediStatusFailed: { ja: "失敗", en: "Failed" },
 } as const;
 
 export type Key = keyof typeof dict;
