@@ -3,7 +3,7 @@
 Procure-to-Pay + supply-chain EDI platform. Portfolio project, public repo.
 
 ## Stack
-- backend/: Java 21, Spring Boot 3.5, Spring Modulith 1.4 (modular monolith), MyBatis (SQL in resources/mapper/**/*.xml), Flyway (latest migration: V9)
+- backend/: Java 21, Spring Boot 3.5, Spring Modulith 1.4 (modular monolith), MyBatis (SQL in resources/mapper/**/*.xml), Flyway (latest migration: V10)
 - DB: Oracle is primary. Dev/test uses H2 in Oracle mode. Postgres support is paused (see ADR-002). Add new migrations ONLY under `db/migration/oracle`. Do not add `databaseId="postgres"` SQL for new features.
 - frontend/: Next.js 16 (App Router, server components), TypeScript, Tailwind, shadcn/radix. Bilingual ja/en via src/lib/i18n.ts. Read frontend/AGENTS.md before frontend work.
 - edi-engine/: not started yet (X12 850/856/810). EDI spec PDFs are in repo root — read only the pages you need.
@@ -22,6 +22,12 @@ Keycloak authentication (#5) isn't wired in yet. In the `dev` profile (default),
 ## Purchase order status flow
 `DRAFT` → `SUBMITTED` → `APPROVED` | `REJECTED`; `REJECTED` → `DRAFT` (reopen). Approve/reject require the acting user to differ from the order's creator (403 otherwise) and only apply from `SUBMITTED` (409 otherwise); every transition uses optimistic locking via `version`.
 Goods receipts (`POST /api/receiving/receipts`) are accepted only for `APPROVED` or `PARTIALLY_RECEIVED` orders (409 otherwise); cumulative received qty per line may not exceed the ordered qty (422 with line info). After each receipt purchasing's `GoodsReceiptPosted` listener moves the order `APPROVED`/`PARTIALLY_RECEIVED` → `PARTIALLY_RECEIVED`, or → `RECEIVED` once every line is fully received (asynchronous, after commit, no client `version`; it never moves a `RECEIVED` order backwards).
+
+## Supplier invoice status flow (3-way match)
+`RECEIVED` → `MATCHED` | `ON_HOLD` → `APPROVED_FOR_PAYMENT` (`RECEIVED` is transient: every create/rematch runs the match in the same transaction). Endpoints: `POST /api/invoices`, `GET /api/invoices?poNo=&status=&page=&size=`, `GET /api/invoices/{id}`, `GET /api/invoices/orders/{poNo}/billing` (billable qty for the new-invoice form), `POST /api/invoices/{id}/rematch | approve-payment | release-hold`. Invoice no. is unique per supplier (409 `DUPLICATE_INVOICE_NO`).
+- Match per line: cumulative invoiced qty (this PO's invoices up to this one) <= received qty (`receiving.GoodsReceiptQuery.receivedQtyByPoLine`); `|invoice price - PO price| <= PO price * openscm.invoice.price-tolerance` (application.yml, default 0.02); supplier and currency must equal the PO's; PO must be `PARTIALLY_RECEIVED`/`RECEIVED` (409 otherwise). All pass → `MATCHED`, else `ON_HOLD` with per-line reasons (`QTY_EXCEEDS_RECEIVED`, `PRICE_VARIANCE`, `SUPPLIER_MISMATCH`, `CURRENCY_MISMATCH`) stored as JSON in `match_result`. The PO row is locked via purchasing's `PurchaseOrderQuery.lockForInvoice` so concurrent invoices can't over-bill.
+- `approve-payment` only from `MATCHED` (409). `release-hold` (`ON_HOLD` → `APPROVED_FOR_PAYMENT`) requires a comment (400) and an actor different from the invoice creator (403). `rematch` is allowed until payment is approved. Updates use optimistic locking via `version` (409).
+- Events (`events` module): `InvoiceMatched`, `InvoicePutOnHold`, `InvoiceApprovedForPayment`; audit records them with entity_type `INVOICE` and entity key = invoice id.
 
 ## Commands
 - Backend test: `cd backend && mvn -B verify`
