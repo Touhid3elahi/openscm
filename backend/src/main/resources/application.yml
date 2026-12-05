@@ -25,6 +25,11 @@ openscm:
   invoice:
     # Max relative deviation of an invoice unit price from the PO unit price in the 3-way match
     price-tolerance: 0.02
+  edi:
+    # X12 interchange sender/receiver IDs (ISA06/ISA08, GS02/GS03) and the buyer party name in the N1 BY segment
+    sender-id: ${EDI_SENDER_ID:OPENSCM}
+    receiver-id: ${EDI_RECEIVER_ID:SUPPLIER}
+    buyer-name: ${EDI_BUYER_NAME:OpenSCM Buyer}
 
 management:
   endpoints:
