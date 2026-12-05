@@ -44,6 +44,9 @@ class PurchaseOrderQueryService implements PurchaseOrderQuery {
                 header.supplierCode(),
                 header.plantCode(),
                 header.currency(),
-                lines);
+                lines,
+                header.orderDate(),
+                header.requestedDeliveryDate(),
+                header.remarks());
     }
 }
