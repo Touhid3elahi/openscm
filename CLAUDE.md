@@ -4,7 +4,7 @@ Procure-to-Pay + supply-chain EDI platform. Portfolio project, public repo.
 
 ## Stack
 - backend/: Java 21, Spring Boot 3.5, Spring Modulith 1.4 (modular monolith), MyBatis (SQL in resources/mapper/**/*.xml), Flyway (latest migration: V8)
-- DB: Oracle is primary. Dev/test uses H2 in Oracle mode. Migrations exist for both `db/migration/oracle` and `db/migration/postgres` — always add both.
+- DB: Oracle is primary. Dev/test uses H2 in Oracle mode. Postgres support is paused (see ADR-002). Add new migrations ONLY under `db/migration/oracle`. Do not add `databaseId="postgres"` SQL for new features.
 - frontend/: Next.js 16 (App Router, server components), TypeScript, Tailwind, shadcn/radix. Bilingual ja/en via src/lib/i18n.ts. Read frontend/AGENTS.md before frontend work.
 - edi-engine/: not started yet (X12 850/856/810). EDI spec PDFs are in repo root — read only the pages you need.
 - No Docker on the dev PC. Don't add steps that need it to run tests.
