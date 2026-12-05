@@ -72,11 +72,9 @@ class InvoiceApiTests {
     void fullMatchIsMatchedAndAudited() throws Exception {
         String poNo = createReceivedPo(10, 10);
 
-        mockMvc.perform(post("/api/invoices")
-                        .header(DEMO_USER_HEADER, "buyer1")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(invoiceBody("INV-001", poNo, "SUP001", "JPY", line(1, 10, 100))))
-                .andExpect(status().isCreated())
+        long id = createInvoice("INV-001", poNo, "SUP001", "JPY", line(1, 10, 100));
+        mockMvc.perform(get("/api/invoices/" + id))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("MATCHED"))
                 .andExpect(jsonPath("$.createdBy").value("buyer1"))
                 .andExpect(jsonPath("$.totalAmount").value(1000))
@@ -88,7 +86,7 @@ class InvoiceApiTests {
                 .andExpect(jsonPath("$.match.lines[0].reasons.length()").value(0));
 
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
-                assertEquals(1, countAudit("INVOICE", "InvoiceMatched")));
+                assertEquals(1, countAudit(id, "InvoiceMatched")));
     }
 
     @Test
@@ -105,7 +103,7 @@ class InvoiceApiTests {
                 .andExpect(jsonPath("$.match.lines[0].reasons[0]").value("QTY_EXCEEDS_RECEIVED"));
 
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
-                assertEquals(1, countAudit("INVOICE", "InvoicePutOnHold")));
+                assertEquals(1, countAudit(id, "InvoicePutOnHold")));
     }
 
     @Test
@@ -218,8 +216,8 @@ class InvoiceApiTests {
                 .andExpect(status().isConflict());
 
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
-            assertEquals(1, countAudit("INVOICE", "InvoicePutOnHold"));
-            assertEquals(1, countAudit("INVOICE", "InvoiceApprovedForPayment"));
+            assertEquals(1, countAudit(id, "InvoicePutOnHold"));
+            assertEquals(1, countAudit(id, "InvoiceApprovedForPayment"));
         });
     }
 
@@ -420,11 +418,11 @@ class InvoiceApiTests {
         });
     }
 
-    private int countAudit(String entityType, String eventType) {
+    private int countAudit(long invoiceId, String eventType) {
         return jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM audit_log WHERE entity_type = ? AND event_type = ?",
+                "SELECT COUNT(*) FROM audit_log WHERE entity_type = 'INVOICE' AND entity_key = ? AND event_type = ?",
                 Integer.class,
-                entityType,
+                String.valueOf(invoiceId),
                 eventType);
     }
 
