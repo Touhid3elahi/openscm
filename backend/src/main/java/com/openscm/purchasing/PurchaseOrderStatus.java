@@ -5,5 +5,7 @@ public enum PurchaseOrderStatus {
     DRAFT,
     SUBMITTED,
     APPROVED,
-    REJECTED
+    REJECTED,
+    PARTIALLY_RECEIVED,
+    RECEIVED
 }

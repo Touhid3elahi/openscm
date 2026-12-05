@@ -88,6 +88,11 @@ interface PurchaseOrderMapper {
             @Param("rejectionReason") String rejectionReason,
             @Param("updatedBy") String updatedBy);
 
+    int applyReceiptStatus(
+            @Param("id") long id,
+            @Param("status") PurchaseOrderStatus status,
+            @Param("updatedBy") String updatedBy);
+
     int reopen(
             @Param("id") long id,
             @Param("version") int version,
