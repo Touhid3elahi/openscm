@@ -2,12 +2,51 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   fetchAuditLogs,
+  fetchGoodsReceipts,
   fetchItems,
   fetchPlants,
   fetchPurchaseOrder,
   fetchPurchaseOrders,
+  fetchReceiptProgress,
   fetchSuppliers,
 } from "../src/lib/api.ts";
+
+test("loads goods receipts by PO number and receipt progress", async (t) => {
+  const receipt = {
+    id: 1,
+    grNo: "GR-20261120-0001",
+    poNo: "PO-2026-000001",
+    receivedDate: "2026-11-20",
+    receivedBy: "buyer1",
+    remarks: null,
+    createdAt: "2026-11-20T00:00:00",
+    version: 0,
+  };
+  const page = { content: [receipt], page: 0, size: 50, totalElements: 1, totalPages: 1 };
+  const urls = [];
+  const fetchMock = t.mock.method(globalThis, "fetch", async (url) => {
+    urls.push(String(url));
+    return Response.json(page);
+  });
+  assert.deepEqual(await fetchGoodsReceipts({ poNo: "PO-2026-000001", size: 50 }), page);
+  assert.ok(urls[0].includes("/api/receiving/receipts?"));
+  assert.ok(urls[0].includes("poNo=PO-2026-000001"));
+
+  const progress = {
+    poNo: "PO-2026-000001",
+    status: "PARTIALLY_RECEIVED",
+    lines: [{ poLineNo: 1, itemCode: "ITM001", orderedQty: 10, receivedQty: 4, remainingQty: 6 }],
+  };
+  fetchMock.mock.mockImplementation(async () => Response.json(progress));
+  assert.deepEqual(await fetchReceiptProgress("PO-2026-000001"), progress);
+
+  fetchMock.mock.mockImplementation(async () => new Response("", { status: 404 }));
+  assert.equal(await fetchReceiptProgress("PO-2026-999999"), "not_found");
+
+  fetchMock.mock.mockImplementation(async () => Response.json({ ...progress, status: "UNKNOWN" }));
+  t.mock.method(console, "error", () => {});
+  assert.equal(await fetchReceiptProgress("PO-2026-000001"), null);
+});
 
 test("loads suppliers and preserves an empty result", async (t) => {
   const suppliers = [{

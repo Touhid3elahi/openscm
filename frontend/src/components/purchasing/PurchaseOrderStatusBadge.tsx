@@ -29,6 +29,20 @@ export function PurchaseOrderStatusBadge({
       </span>
     );
   }
+  if (status === "PARTIALLY_RECEIVED") {
+    return (
+      <span className="rounded bg-orange-100 px-2 py-0.5 text-xs font-medium text-orange-800">
+        {t("statusPartiallyReceived", lang)}
+      </span>
+    );
+  }
+  if (status === "RECEIVED") {
+    return (
+      <span className="rounded bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-800">
+        {t("statusReceived", lang)}
+      </span>
+    );
+  }
   return (
     <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
       {t("statusDraft", lang)}

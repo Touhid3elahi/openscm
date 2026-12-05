@@ -8,6 +8,7 @@ const items: { href: string; label: Key; ready: boolean }[] = [
   { href: "/masterdata/items", label: "items", ready: true },
   { href: "/masterdata/plants", label: "plants", ready: true },
   { href: "/purchasing/orders", label: "purchasing", ready: true },
+  { href: "/receiving/receipts", label: "receiving", ready: true },
   { href: "#", label: "shipping", ready: false },
   { href: "#", label: "invoice", ready: false },
 ];
