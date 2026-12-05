@@ -9,25 +9,28 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.openscm.testsupport.CurrentUserTestConfig;
-import com.openscm.testsupport.MutableCurrentUserProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Exercises the approve/reject/reopen workflow using the "dev" profile's {@code X-Demo-User}
+ * header to select the actor (see com.openscm.identity.DevHeaderCurrentUserProvider) - the same
+ * mechanism the frontend demo user switcher uses.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
 @RecordApplicationEvents
-@Import(CurrentUserTestConfig.class)
 class PurchaseOrderApprovalApiTests {
+
+    private static final String DEMO_USER_HEADER = "X-Demo-User";
 
     @Autowired
     MockMvc mockMvc;
@@ -38,17 +41,13 @@ class PurchaseOrderApprovalApiTests {
     @Autowired
     ApplicationEvents events;
 
-    @Autowired
-    MutableCurrentUserProvider currentUser;
-
     @Test
     void approvesSubmittedOrderAndPublishesEvent() throws Exception {
-        currentUser.actAs("buyer1");
-        String poNo = createDraftPo();
-        submit(poNo, 0);
+        String poNo = createDraftPo("buyer1");
+        submit(poNo, 0, "buyer1");
 
-        currentUser.actAs("approver1");
         mockMvc.perform(post("/api/purchasing/orders/" + poNo + "/approve")
+                        .header(DEMO_USER_HEADER, "approver1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 { "version": 1, "comment": "Looks good" }
@@ -69,12 +68,11 @@ class PurchaseOrderApprovalApiTests {
 
     @Test
     void rejectsSubmittedOrderRequiresCommentAndPublishesEvent() throws Exception {
-        currentUser.actAs("buyer1");
-        String poNo = createDraftPo();
-        submit(poNo, 0);
+        String poNo = createDraftPo("buyer1");
+        submit(poNo, 0, "buyer1");
 
-        currentUser.actAs("approver1");
         mockMvc.perform(post("/api/purchasing/orders/" + poNo + "/reject")
+                        .header(DEMO_USER_HEADER, "approver1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 { "version": 1 }
@@ -82,6 +80,7 @@ class PurchaseOrderApprovalApiTests {
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(post("/api/purchasing/orders/" + poNo + "/reject")
+                        .header(DEMO_USER_HEADER, "approver1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 { "version": 1, "comment": "Wrong unit price" }
@@ -99,15 +98,12 @@ class PurchaseOrderApprovalApiTests {
 
     @Test
     void reopensRejectedOrderBackToDraftAndClearsApprovalFields() throws Exception {
-        currentUser.actAs("buyer1");
-        String poNo = createDraftPo();
-        submit(poNo, 0);
+        String poNo = createDraftPo("buyer1");
+        submit(poNo, 0, "buyer1");
+        reject(poNo, 1, "Needs revision", "approver1");
 
-        currentUser.actAs("approver1");
-        reject(poNo, 1, "Needs revision");
-
-        currentUser.actAs("buyer1");
         mockMvc.perform(post("/api/purchasing/orders/" + poNo + "/reopen")
+                        .header(DEMO_USER_HEADER, "buyer1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 { "version": 2 }
@@ -123,11 +119,11 @@ class PurchaseOrderApprovalApiTests {
 
     @Test
     void rejectsSelfApprovalAndSelfRejection() throws Exception {
-        currentUser.actAs("buyer1");
-        String poNo = createDraftPo();
-        submit(poNo, 0);
+        String poNo = createDraftPo("buyer1");
+        submit(poNo, 0, "buyer1");
 
         mockMvc.perform(post("/api/purchasing/orders/" + poNo + "/approve")
+                        .header(DEMO_USER_HEADER, "buyer1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 { "version": 1 }
@@ -135,6 +131,7 @@ class PurchaseOrderApprovalApiTests {
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(post("/api/purchasing/orders/" + poNo + "/reject")
+                        .header(DEMO_USER_HEADER, "buyer1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 { "version": 1, "comment": "self reject" }
@@ -147,12 +144,11 @@ class PurchaseOrderApprovalApiTests {
 
     @Test
     void rejectsInvalidStateTransitionsWith409() throws Exception {
-        currentUser.actAs("buyer1");
-        String draftPoNo = createDraftPo();
+        String draftPoNo = createDraftPo("buyer1");
 
-        currentUser.actAs("approver1");
         // DRAFT cannot be approved/rejected directly.
         mockMvc.perform(post("/api/purchasing/orders/" + draftPoNo + "/approve")
+                        .header(DEMO_USER_HEADER, "approver1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 { "version": 0 }
@@ -160,6 +156,7 @@ class PurchaseOrderApprovalApiTests {
                 .andExpect(status().isConflict());
 
         mockMvc.perform(post("/api/purchasing/orders/" + draftPoNo + "/reject")
+                        .header(DEMO_USER_HEADER, "approver1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 { "version": 0, "comment": "no" }
@@ -167,10 +164,10 @@ class PurchaseOrderApprovalApiTests {
                 .andExpect(status().isConflict());
 
         // SUBMITTED cannot be reopened directly.
-        currentUser.actAs("buyer1");
-        String submittedPoNo = createDraftPo();
-        submit(submittedPoNo, 0);
+        String submittedPoNo = createDraftPo("buyer1");
+        submit(submittedPoNo, 0, "buyer1");
         mockMvc.perform(post("/api/purchasing/orders/" + submittedPoNo + "/reopen")
+                        .header(DEMO_USER_HEADER, "buyer1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 { "version": 1 }
@@ -178,15 +175,16 @@ class PurchaseOrderApprovalApiTests {
                 .andExpect(status().isConflict());
 
         // APPROVED cannot be approved/rejected/reopened again.
-        currentUser.actAs("approver1");
-        approve(submittedPoNo, 1, null);
+        approve(submittedPoNo, 1, null, "approver1");
         mockMvc.perform(post("/api/purchasing/orders/" + submittedPoNo + "/approve")
+                        .header(DEMO_USER_HEADER, "approver1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 { "version": 2 }
                                 """))
                 .andExpect(status().isConflict());
         mockMvc.perform(post("/api/purchasing/orders/" + submittedPoNo + "/reopen")
+                        .header(DEMO_USER_HEADER, "buyer1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 { "version": 2 }
@@ -196,12 +194,11 @@ class PurchaseOrderApprovalApiTests {
 
     @Test
     void approveHandlesOptimisticLockingConflict() throws Exception {
-        currentUser.actAs("buyer1");
-        String poNo = createDraftPo();
-        submit(poNo, 0);
+        String poNo = createDraftPo("buyer1");
+        submit(poNo, 0, "buyer1");
 
-        currentUser.actAs("approver1");
         mockMvc.perform(post("/api/purchasing/orders/" + poNo + "/approve")
+                        .header(DEMO_USER_HEADER, "approver1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 { "version": 99 }
@@ -212,7 +209,7 @@ class PurchaseOrderApprovalApiTests {
         assertEquals(0, events.stream(PurchaseOrderApproved.class).count());
     }
 
-    private String createDraftPo() throws Exception {
+    private String createDraftPo(String actor) throws Exception {
         String createBody = """
                 {
                   "supplierCode": "SUP001",
@@ -225,6 +222,7 @@ class PurchaseOrderApprovalApiTests {
                 """;
 
         String createdJson = mockMvc.perform(post("/api/purchasing/orders")
+                        .header(DEMO_USER_HEADER, actor)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createBody))
                 .andExpect(status().isCreated())
@@ -236,25 +234,28 @@ class PurchaseOrderApprovalApiTests {
         return node.get("poNo").asText();
     }
 
-    private void submit(String poNo, int version) throws Exception {
+    private void submit(String poNo, int version, String actor) throws Exception {
         mockMvc.perform(post("/api/purchasing/orders/" + poNo + "/submit")
+                        .header(DEMO_USER_HEADER, actor)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{ \"version\": " + version + " }"))
                 .andExpect(status().isOk());
     }
 
-    private void approve(String poNo, int version, String comment) throws Exception {
+    private void approve(String poNo, int version, String comment, String actor) throws Exception {
         String body = comment == null
                 ? "{ \"version\": " + version + " }"
                 : "{ \"version\": " + version + ", \"comment\": \"" + comment + "\" }";
         mockMvc.perform(post("/api/purchasing/orders/" + poNo + "/approve")
+                        .header(DEMO_USER_HEADER, actor)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isOk());
     }
 
-    private void reject(String poNo, int version, String comment) throws Exception {
+    private void reject(String poNo, int version, String comment, String actor) throws Exception {
         mockMvc.perform(post("/api/purchasing/orders/" + poNo + "/reject")
+                        .header(DEMO_USER_HEADER, actor)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{ \"version\": " + version + ", \"comment\": \"" + comment + "\" }"))
                 .andExpect(status().isOk());
