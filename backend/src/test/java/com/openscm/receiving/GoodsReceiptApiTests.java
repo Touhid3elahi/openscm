@@ -3,12 +3,23 @@ package com.openscm.receiving;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -18,7 +29,12 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Not @Transactional: PO status updates and audit rows are written by async after-commit listeners. */
 @SpringBootTest
@@ -35,6 +51,12 @@ class GoodsReceiptApiTests {
 
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    GoodsReceiptService goodsReceiptService;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
 
     @AfterEach
     void cleanup() {
@@ -125,6 +147,72 @@ class GoodsReceiptApiTests {
                 .andExpect(jsonPath("$.lines[0].remainingQty").value(3));
 
         assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM goods_receipt", Integer.class));
+    }
+
+    @Test
+    void concurrentReceiptsCannotOverReceive() throws Exception {
+        String poNo = createApprovedPo(10, 5);
+        String body = "[{\"poLineNo\":1,\"receivedQty\":6}]";
+        GoodsReceiptService.PostInput input = new GoodsReceiptService.PostInput(
+                poNo, LocalDate.of(2026, 11, 20), null, List.of(new GoodsReceiptService.LineInput(1, new BigDecimal("6"))));
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        CountDownLatch start = new CountDownLatch(1);
+
+        Callable<Object> task = () -> {
+            // The dev-profile current-user provider reads the X-Demo-User header from the bound request.
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.addHeader(DEMO_USER_HEADER, "buyer1");
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+            try {
+                start.await();
+                return tx.execute(status -> {
+                    GoodsReceiptDetail detail = goodsReceiptService.post(input);
+                    // Hold the transaction open so an unlocked competitor would read the same received total.
+                    try {
+                        Thread.sleep(500);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return detail;
+                });
+            } finally {
+                RequestContextHolder.resetRequestAttributes();
+            }
+        };
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Object>> futures = List.of(executor.submit(task), executor.submit(task));
+            start.countDown();
+
+            int succeeded = 0;
+            int overReceipts = 0;
+            for (Future<Object> future : futures) {
+                try {
+                    future.get(20, TimeUnit.SECONDS);
+                    succeeded++;
+                } catch (ExecutionException e) {
+                    assertInstanceOf(OverReceiptException.class, e.getCause());
+                    overReceipts++;
+                }
+            }
+            assertEquals(1, succeeded);
+            assertEquals(1, overReceipts);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM goods_receipt", Integer.class));
+        assertEquals(
+                0,
+                new BigDecimal("6").compareTo(jdbcTemplate.queryForObject(
+                        "SELECT SUM(received_qty) FROM goods_receipt_line", BigDecimal.class)));
+
+        // The HTTP layer maps the same exception to 422.
+        mockMvc.perform(post("/api/receiving/receipts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(receiptBody(poNo, "2026-11-21", body)))
+                .andExpect(status().isUnprocessableEntity());
     }
 
     @Test

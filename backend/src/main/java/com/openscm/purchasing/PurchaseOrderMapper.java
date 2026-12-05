@@ -41,6 +41,8 @@ interface PurchaseOrderMapper {
 
     Optional<PurchaseOrder> findByPoNo(@Param("poNo") String poNo);
 
+    Optional<PurchaseOrder> findByPoNoForUpdate(@Param("poNo") String poNo);
+
     List<PurchaseOrderLine> findLinesByPoId(@Param("poId") long poId);
 
     List<PurchaseOrder> findAll(

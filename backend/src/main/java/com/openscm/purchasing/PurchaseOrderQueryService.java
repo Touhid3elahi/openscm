@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -18,12 +19,20 @@ class PurchaseOrderQueryService implements PurchaseOrderQuery {
 
     @Override
     public Optional<PurchaseOrderSnapshot> findByPoNo(String poNo) {
-        return mapper.findByPoNo(poNo).map(header -> {
-            List<PurchaseOrderSnapshot.Line> lines = mapper.findLinesByPoId(header.id()).stream()
-                    .map(l -> new PurchaseOrderSnapshot.Line(l.lineNo(), l.itemCode(), l.quantity()))
-                    .toList();
-            return new PurchaseOrderSnapshot(
-                    header.poNo(), header.status(), header.supplierCode(), header.plantCode(), lines);
-        });
+        return mapper.findByPoNo(poNo).map(this::toSnapshot);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<PurchaseOrderSnapshot> lockForReceipt(String poNo) {
+        return mapper.findByPoNoForUpdate(poNo).map(this::toSnapshot);
+    }
+
+    private PurchaseOrderSnapshot toSnapshot(PurchaseOrder header) {
+        List<PurchaseOrderSnapshot.Line> lines = mapper.findLinesByPoId(header.id()).stream()
+                .map(l -> new PurchaseOrderSnapshot.Line(l.lineNo(), l.itemCode(), l.quantity()))
+                .toList();
+        return new PurchaseOrderSnapshot(
+                header.poNo(), header.status(), header.supplierCode(), header.plantCode(), lines);
     }
 }

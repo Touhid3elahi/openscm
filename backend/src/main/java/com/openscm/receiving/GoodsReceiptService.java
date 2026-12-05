@@ -52,7 +52,7 @@ class GoodsReceiptService {
 
     GoodsReceiptDetail post(PostInput input) {
         String poNo = input.poNo().trim();
-        PurchaseOrderSnapshot po = purchaseOrders.findByPoNo(poNo).orElseThrow(() ->
+        PurchaseOrderSnapshot po = purchaseOrders.lockForReceipt(poNo).orElseThrow(() ->
                 new GoodsReceiptValidationException(
                         "Goods receipt validation failed", Map.of("poNo", "Unknown purchase order: " + poNo)));
 
