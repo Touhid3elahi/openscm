@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.openscm.invoice.InvoiceMapper">
+
+    <sql id="invoiceColumns">
+        id, invoice_no, supplier_code, po_no, invoice_date, currency, total_amount, status,
+        matched_at, approved_by, approved_at, release_comment, created_by, created_at, version
+    </sql>
+
+    <sql id="filterWhere">
+        <where>
+            <if test="poNo != null and poNo != ''">
+                AND po_no = #{poNo}
+            </if>
+            <if test="status != null">
+                AND status = #{status}
+            </if>
+        </where>
+    </sql>
+
+    <select id="nextInvoiceId" resultType="long">
+        SELECT supplier_invoice_seq.NEXTVAL FROM DUAL
+    </select>
+
+    <insert id="insertInvoice">
+        INSERT INTO supplier_invoice (
+            id, invoice_no, supplier_code, po_no, invoice_date, currency, total_amount, status, created_by, version
+        ) VALUES (
+            #{id}, #{invoiceNo}, #{supplierCode}, #{poNo}, #{invoiceDate}, #{currency}, #{totalAmount},
+            'RECEIVED', #{createdBy}, 0
+        )
+    </insert>
+
+    <insert id="insertLine">
+        INSERT INTO supplier_invoice_line (
+            id, invoice_id, po_line_no, item_code, quantity, unit_price, amount
+        ) VALUES (
+            supplier_invoice_line_seq.NEXTVAL, #{invoiceId}, #{poLineNo}, #{itemCode}, #{quantity}, #{unitPrice}, #{amount}
+        )
+    </insert>
+
+    <select id="findById" resultType="com.openscm.invoice.Invoice">
+        SELECT <include refid="invoiceColumns"/>, match_result
+          FROM supplier_invoice
+         WHERE id = #{id}
+    </select>
+
+    <select id="findLinesByInvoiceId" resultType="com.openscm.invoice.InvoiceLine">
+        SELECT id, invoice_id, po_line_no, item_code, quantity, unit_price, amount
+          FROM supplier_invoice_line
+         WHERE invoice_id = #{invoiceId}
+         ORDER BY po_line_no
+    </select>
+
+    <select id="findAll" resultType="com.openscm.invoice.Invoice">
+        SELECT <include refid="invoiceColumns"/>, NULL AS match_result
+          FROM supplier_invoice
+        <include refid="filterWhere"/>
+         ORDER BY invoice_date DESC, id DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{limit} ROWS ONLY
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*)
+          FROM supplier_invoice
+        <include refid="filterWhere"/>
+    </select>
+
+    <select id="countByInvoiceNo" resultType="long">
+        SELECT COUNT(*)
+          FROM supplier_invoice
+         WHERE supplier_code = #{supplierCode}
+           AND invoice_no = #{invoiceNo}
+    </select>
+
+    <select id="sumInvoicedByPoNo" resultType="com.openscm.invoice.InvoicedQuantity">
+        SELECT l.po_line_no AS po_line_no, SUM(l.quantity) AS invoiced_qty
+          FROM supplier_invoice_line l
+          JOIN supplier_invoice i ON i.id = l.invoice_id
+         WHERE i.po_no = #{poNo}
+        <if test="upToInvoiceId != null">
+           AND i.id &lt;= #{upToInvoiceId}
+        </if>
+         GROUP BY l.po_line_no
+    </select>
+
+    <update id="applyMatch">
+        UPDATE supplier_invoice
+           SET status       = #{status},
+               match_result = #{matchResult},
+               matched_at   = CURRENT_TIMESTAMP,
+               version      = version + 1
+         WHERE id = #{id}
+           AND version = #{version}
+           AND status IN ('RECEIVED', 'MATCHED', 'ON_HOLD')
+    </update>
+
+    <update id="approvePayment">
+        UPDATE supplier_invoice
+           SET status      = 'APPROVED_FOR_PAYMENT',
+               approved_by = #{actor},
+               approved_at = CURRENT_TIMESTAMP,
+               version     = version + 1
+         WHERE id = #{id}
+           AND version = #{version}
+           AND status = 'MATCHED'
+    </update>
+
+    <update id="releaseHold">
+        UPDATE supplier_invoice
+           SET status          = 'APPROVED_FOR_PAYMENT',
+               approved_by     = #{actor},
+               approved_at     = CURRENT_TIMESTAMP,
+               release_comment = #{comment},
+               version         = version + 1
+         WHERE id = #{id}
+           AND version = #{version}
+           AND status = 'ON_HOLD'
+    </update>
+</mapper>
