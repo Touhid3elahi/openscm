@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.openscm.receiving.GoodsReceiptMapper">
+
+    <sql id="receiptColumns">
+        id, gr_no, po_no, received_date, received_by, remarks, created_at, version
+    </sql>
+
+    <sql id="filterWhere">
+        <where>
+            <if test="poNo != null and poNo != ''">
+                AND po_no = #{poNo}
+            </if>
+        </where>
+    </sql>
+
+    <select id="nextReceiptId" resultType="long">
+        SELECT goods_receipt_seq.NEXTVAL FROM DUAL
+    </select>
+
+    <select id="nextGrNoSeq" resultType="long">
+        SELECT gr_no_seq.NEXTVAL FROM DUAL
+    </select>
+
+    <insert id="insertReceipt">
+        INSERT INTO goods_receipt (
+            id, gr_no, po_no, received_date, received_by, remarks, version
+        ) VALUES (
+            #{id}, #{grNo}, #{poNo}, #{receivedDate}, #{receivedBy}, #{remarks,jdbcType=VARCHAR}, 0
+        )
+    </insert>
+
+    <insert id="insertLine">
+        INSERT INTO goods_receipt_line (
+            id, gr_id, po_line_no, item_code, received_qty
+        ) VALUES (
+            goods_receipt_line_seq.NEXTVAL, #{grId}, #{poLineNo}, #{itemCode}, #{receivedQty}
+        )
+    </insert>
+
+    <select id="findByGrNo" resultType="com.openscm.receiving.GoodsReceipt">
+        SELECT <include refid="receiptColumns"/>
+          FROM goods_receipt
+         WHERE gr_no = #{grNo}
+    </select>
+
+    <select id="findLinesByGrId" resultType="com.openscm.receiving.GoodsReceiptLine">
+        SELECT id, gr_id, po_line_no, item_code, received_qty
+          FROM goods_receipt_line
+         WHERE gr_id = #{grId}
+         ORDER BY po_line_no
+    </select>
+
+    <select id="findAll" resultType="com.openscm.receiving.GoodsReceipt">
+        SELECT <include refid="receiptColumns"/>
+          FROM goods_receipt
+        <include refid="filterWhere"/>
+         ORDER BY received_date DESC, id DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{limit} ROWS ONLY
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*)
+          FROM goods_receipt
+        <include refid="filterWhere"/>
+    </select>
+
+    <select id="sumReceivedByPoNo" resultType="com.openscm.receiving.ReceivedQuantity">
+        SELECT l.po_line_no AS po_line_no, SUM(l.received_qty) AS received_qty
+          FROM goods_receipt_line l
+          JOIN goods_receipt g ON g.id = l.gr_id
+         WHERE g.po_no = #{poNo}
+         GROUP BY l.po_line_no
+    </select>
+</mapper>
