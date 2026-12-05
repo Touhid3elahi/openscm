@@ -28,7 +28,7 @@ mvn test
 |---|---|---|
 | `dev` (default) | H2, Oracle mode | `db/migration/oracle` |
 | `oracle` | Oracle Database | `db/migration/oracle` |
-| `postgres` | PostgreSQL | `db/migration/postgres` |
+| `postgres` (paused at V8 — [ADR-002](../docs/adr/0002-pause-postgresql-support.md)) | PostgreSQL | `db/migration/postgres` |
 
 Run with another profile: `mvn spring-boot:run -Dspring-boot.run.profiles=oracle` and set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`.
 

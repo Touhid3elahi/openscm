@@ -53,7 +53,7 @@ spring:
     password: ${DB_PASSWORD}
 
 ---
-# postgres: PostgreSQL (infra/docker-compose.yml)
+# postgres: PostgreSQL (paused at V8, not maintained — see ADR-002; only used when explicitly activated)
 spring:
   config:
     activate:
