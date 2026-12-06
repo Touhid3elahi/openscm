@@ -3,6 +3,7 @@ package com.openscm.purchasing;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -14,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
@@ -41,6 +43,9 @@ class PurchaseOrderApprovalApiTests {
     @Autowired
     ApplicationEvents events;
 
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
     @Test
     void approvesSubmittedOrderAndPublishesEvent() throws Exception {
         String poNo = createDraftPo("buyer1");
@@ -64,6 +69,8 @@ class PurchaseOrderApprovalApiTests {
         assertEquals("approver1", approvedEvents.get(0).actor());
         assertEquals("Looks good", approvedEvents.get(0).comment());
         assertNotNull(approvedEvents.get(0).occurredAt());
+        // submitted_at feeds the approval lead time of the supplier report
+        assertNotNull(submittedAt(poNo));
     }
 
     @Test
@@ -115,6 +122,12 @@ class PurchaseOrderApprovalApiTests {
                 .andExpect(jsonPath("$.approvedBy").value(nullValue()));
 
         assertEquals(1, events.stream(PurchaseOrderReopened.class).count());
+        assertNull(submittedAt(poNo));
+    }
+
+    private java.sql.Timestamp submittedAt(String poNo) {
+        return jdbcTemplate.queryForObject(
+                "SELECT submitted_at FROM purchase_order WHERE po_no = ?", java.sql.Timestamp.class, poNo);
     }
 
     @Test

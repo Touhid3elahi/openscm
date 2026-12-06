@@ -1,5 +1,6 @@
 package com.openscm.purchasing;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,6 +33,16 @@ class PurchaseOrderQueryService implements PurchaseOrderQuery {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<PurchaseOrderSnapshot> lockForInvoice(String poNo) {
         return mapper.findByPoNoForUpdate(poNo).map(this::toSnapshot);
+    }
+
+    @Override
+    public List<PurchaseOrderReportRow> findForReport(LocalDate from, LocalDate to) {
+        return mapper.findForReport(from, to);
+    }
+
+    @Override
+    public List<PurchaseOrderStatusCount> countByStatus() {
+        return mapper.countByStatus();
     }
 
     private PurchaseOrderSnapshot toSnapshot(PurchaseOrder header) {
