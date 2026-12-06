@@ -4,7 +4,7 @@
 
     <sql id="headerColumns">
         id, po_no, shipment_id, ship_date, edi_message_id, status, gr_no, confirmed_by, confirmed_at,
-        created_at, version
+        created_at, version, source
     </sql>
 
     <select id="nextId" resultType="long">
@@ -12,8 +12,9 @@
     </select>
 
     <insert id="insert">
-        INSERT INTO expected_receipt (id, po_no, shipment_id, ship_date, edi_message_id, status, version)
-        VALUES (#{id}, #{poNo}, #{shipmentId}, #{shipDate,jdbcType=DATE}, #{ediMessageId}, 'EXPECTED', 0)
+        INSERT INTO expected_receipt (id, po_no, shipment_id, ship_date, edi_message_id, status, source, version)
+        VALUES (#{id}, #{poNo}, #{shipmentId}, #{shipDate,jdbcType=DATE}, #{ediMessageId,jdbcType=NUMERIC},
+                #{status}, #{source}, 0)
     </insert>
 
     <insert id="insertLine">
@@ -75,13 +76,28 @@
          WHERE id = #{id} AND status = 'EXPECTED'
     </update>
 
+    <select id="countByShipment" resultType="long">
+        SELECT COUNT(*) FROM expected_receipt WHERE po_no = #{poNo} AND shipment_id = #{shipmentNo}
+    </select>
+
+    <update id="cancelPortal">
+        UPDATE expected_receipt
+           SET status = 'CANCELLED', version = version + 1
+         WHERE po_no = #{poNo} AND shipment_id = #{shipmentNo} AND source = 'PORTAL' AND status = 'EXPECTED'
+    </update>
+
+    <select id="findConfirmedPortalShipmentNos" resultType="string">
+        SELECT shipment_id FROM expected_receipt
+         WHERE po_no = #{poNo} AND source = 'PORTAL' AND status = 'CONFIRMED'
+    </select>
+
     <select id="findAsnSummaries" resultType="com.openscm.receiving.AsnSummary">
         SELECT e.po_no, e.shipment_id,
                COUNT(l.id) AS line_count,
                SUM(CASE WHEN l.status = 'EXCEPTION' THEN 1 ELSE 0 END) AS exception_line_count
           FROM expected_receipt e
           JOIN expected_receipt_line l ON l.expected_receipt_id = e.id
-         WHERE e.po_no IN
+         WHERE e.status &lt;&gt; 'CANCELLED' AND e.po_no IN
         <foreach collection="poNos" item="poNo" open="(" separator="," close=")">#{poNo}</foreach>
          GROUP BY e.id, e.po_no, e.shipment_id
          ORDER BY e.po_no, e.shipment_id

@@ -36,6 +36,16 @@ class GoodsReceiptQueryService implements GoodsReceiptQuery {
     }
 
     @Override
+    public int receiptCount(String poNo) {
+        return Math.toIntExact(mapper.countAll(poNo));
+    }
+
+    @Override
+    public List<String> receivedShipmentNos(String poNo) {
+        return expectedReceiptMapper.findConfirmedPortalShipmentNos(poNo);
+    }
+
+    @Override
     public List<ReceiptSummary> receiptsForPoNos(Collection<String> poNos) {
         return inChunks(poNos, mapper::findReceiptSummaries);
     }

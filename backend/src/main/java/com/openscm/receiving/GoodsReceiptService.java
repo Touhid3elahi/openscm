@@ -137,7 +137,8 @@ class GoodsReceiptService {
         }
         if (!"EXPECTED".equals(expected.status())) {
             throw new InvalidReceiptStateException(
-                    "Expected receipt " + expectedReceiptId + " is already confirmed", EXPECTED_RECEIPT_STATE);
+                    "Expected receipt " + expectedReceiptId + " is already " + expected.status().toLowerCase(),
+                    EXPECTED_RECEIPT_STATE);
         }
     }
 
