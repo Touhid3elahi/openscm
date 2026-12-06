@@ -83,6 +83,9 @@ export default async function NewGoodsReceiptPage({
                 className="mr-3 font-mono text-blue-700 hover:underline"
               >
                 {a.shipmentId}
+                <span className="ml-1 font-sans text-xs text-slate-500">
+                  ({t(a.source === "PORTAL" ? "sourcePortal" : "sourceEdi", lang)})
+                </span>
               </Link>
             ))}
           </div>
@@ -95,7 +98,7 @@ export default async function NewGoodsReceiptPage({
           asnBanner={
             expected
               ? {
-                  title: `${t("fromAsn", lang)} ${expected.shipmentId}`,
+                  title: `${t(expected.source === "PORTAL" ? "fromPortalShipment" : "fromAsn", lang)} ${expected.shipmentId}`,
                   hint: t("fromAsnPrefilled", lang),
                   skipped: expected.lines.some((l) => l.status === "EXCEPTION")
                     ? `${t("asnLinesSkipped", lang)} ${expected.lines

@@ -10,7 +10,7 @@ const items: { href: string; label: Key; ready: boolean }[] = [
   { href: "/masterdata/plants", label: "plants", ready: true },
   { href: "/purchasing/orders", label: "purchasing", ready: true },
   { href: "/receiving/receipts", label: "receiving", ready: true },
-  { href: "#", label: "shipping", ready: false },
+  { href: "/shipping/shipments", label: "shipping", ready: true },
   { href: "/invoices", label: "invoice", ready: true },
   { href: "/edi/messages", label: "edi", ready: true },
 ];

@@ -26,6 +26,12 @@ function eventLabel(eventType: string, lang: Lang): string {
       return t("eventInvoiceApprovedForPayment", lang);
     case "InvoiceRejected":
       return t("eventInvoiceRejected", lang);
+    case "ShipmentConfirmed":
+      return t("eventShipmentConfirmed", lang);
+    case "ShipmentCancelled":
+      return t("eventShipmentCancelled", lang);
+    case "LabelReissued":
+      return t("eventLabelReissued", lang);
     default:
       return eventType;
   }

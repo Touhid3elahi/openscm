@@ -17,6 +17,10 @@ import {
   fetchPurchaseOrders,
   fetchReceiptProgress,
   fetchReportSummary,
+  fetchLabelPdf,
+  fetchShipment,
+  fetchShipments,
+  fetchShippableOrder,
   fetchSupplierReport,
   fetchSuppliers,
 } from "../src/lib/api.ts";
@@ -426,6 +430,7 @@ test("loads inbound 856 message detail and expected receipts", async (t) => {
     shipmentId: "SHIP-0001",
     shipDate: "2026-11-20",
     ediMessageId: 9,
+    source: "EDI",
     status: "EXPECTED",
     grNo: null,
     confirmedBy: null,
@@ -470,9 +475,104 @@ test("loads inbound 856 message detail and expected receipts", async (t) => {
   fetchMock.mock.mockImplementation(async () => Response.json(expected));
   assert.deepEqual(await fetchExpectedReceipt("3"), expected);
 
+  // portal shipments: no EDI message, source PORTAL; cancelled ones are valid too
+  const portal = { ...expected, ediMessageId: null, source: "PORTAL", shipmentId: "SHP-20261206-0001", status: "CANCELLED" };
+  fetchMock.mock.mockImplementation(async () => Response.json([portal]));
+  assert.deepEqual(await fetchExpectedReceipts({ poNo: "PO-2026-000001" }), [portal]);
+
   t.mock.method(console, "error", () => {});
   fetchMock.mock.mockImplementation(async () => Response.json([{ ...expected, status: "LOST" }]));
   assert.equal(await fetchExpectedReceipts(), null);
+  fetchMock.mock.mockImplementation(async () => Response.json([{ ...expected, source: "FAX" }]));
+  assert.equal(await fetchExpectedReceipts(), null);
+});
+
+test("loads shipments, shipment detail, shippable order and label PDFs with the demo user header", async (t) => {
+  const summary = {
+    id: 5,
+    shipmentNo: "SHP-20261206-0001",
+    supplierCode: "SUP001",
+    poNo: "PO-2026-000001",
+    shipToPlantCode: "PLT001",
+    shipDate: "2026-12-06",
+    carrier: "Yamato",
+    trackingNo: null,
+    eta: null,
+    status: "CONFIRMED",
+    confirmedBy: "supplier1",
+    confirmedAt: "2026-12-06T10:00:00",
+    createdAt: "2026-12-06T09:00:00",
+    version: 1,
+    packageCount: 3,
+    totalQty: 210,
+  };
+  const page = { content: [summary], page: 0, size: 20, totalElements: 1, totalPages: 1 };
+  const detail = {
+    ...summary,
+    cancelledBy: null,
+    cancelledAt: null,
+    createdBy: "supplier1",
+    updatedBy: "supplier1",
+    updatedAt: "2026-12-06T10:00:00",
+    packages: [
+      { id: 1, packageNo: "PKG-00000001", packageType: "MASTER", parentPackageId: null, labelPrintCount: 0, childCount: 1, lines: [] },
+      { id: 2, packageNo: "PKG-00000002", packageType: "MIXED", parentPackageId: 1, labelPrintCount: 2, childCount: 0,
+        lines: [{ id: 1, packageId: 2, poLineNo: 1, itemCode: "ITM001", qty: 100 }, { id: 2, packageId: 2, poLineNo: 2, itemCode: "ITM004", qty: 5 }] },
+    ],
+    lineTotals: [{ poLineNo: 1, itemCode: "ITM001", qty: 100 }, { poLineNo: 2, itemCode: "ITM004", qty: 5 }],
+  };
+  const shippable = {
+    poNo: "PO-2026-000001",
+    supplierCode: "SUP001",
+    shipToPlantCode: "PLT001",
+    poStatus: "APPROVED",
+    shippable: true,
+    lines: [{ poLineNo: 1, itemCode: "ITM001", orderedQty: 1000, receivedQty: 0, inTransitQty: 100, remainingQty: 900 }],
+  };
+  const calls = [];
+  let body = page;
+  const fetchMock = t.mock.method(globalThis, "fetch", async (url, init) => {
+    calls.push({ url: String(url), user: init?.headers?.["X-Demo-User"] });
+    return Response.json(body);
+  });
+  assert.deepEqual(await fetchShipments({ poNo: "PO-2026-000001", status: "CONFIRMED" }), page);
+  assert.ok(calls[0].url.endsWith("/api/shipping/shipments?poNo=PO-2026-000001&status=CONFIRMED"));
+  assert.ok(calls[0].user, "X-Demo-User header is sent");
+
+  body = detail;
+  assert.deepEqual(await fetchShipment("5"), detail);
+  assert.ok(calls[1].url.endsWith("/api/shipping/shipments/5"));
+
+  body = shippable;
+  assert.deepEqual(await fetchShippableOrder("PO-2026-000001"), shippable);
+  assert.ok(calls[2].url.endsWith("/api/shipping/orders/PO-2026-000001/shippable"));
+
+  fetchMock.mock.mockImplementation(async (url, init) => {
+    calls.push({ url: String(url), user: init?.headers?.["X-Demo-User"] });
+    return new Response(new Uint8Array([37, 80, 68, 70]), {
+      headers: { "Content-Type": "application/pdf", "Content-Disposition": "inline; filename=\"label-2.pdf\"" },
+    });
+  });
+  const pdf = await fetchLabelPdf("package", "2");
+  assert.ok(pdf && typeof pdf === "object");
+  assert.equal(pdf.body.byteLength, 4);
+  assert.equal(pdf.contentDisposition, "inline; filename=\"label-2.pdf\"");
+  assert.ok(calls[3].url.endsWith("/api/shipping/packages/2/label.pdf"));
+  assert.ok(calls[3].user, "X-Demo-User header is sent");
+  await fetchLabelPdf("shipment", "5");
+  assert.ok(calls[4].url.endsWith("/api/shipping/shipments/5/labels.pdf"));
+
+  fetchMock.mock.mockImplementation(async () => new Response("", { status: 409 }));
+  assert.equal(await fetchLabelPdf("package", "2"), "conflict");
+  fetchMock.mock.mockImplementation(async () => new Response("", { status: 404 }));
+  assert.equal(await fetchShipment("404"), "not_found");
+  assert.equal(await fetchLabelPdf("shipment", "404"), "not_found");
+
+  t.mock.method(console, "error", () => {});
+  fetchMock.mock.mockImplementation(async () => Response.json({ ...detail, status: "SHIPPED" }));
+  assert.equal(await fetchShipment("5"), null);
+  fetchMock.mock.mockImplementation(async () => new Response("", { status: 500 }));
+  assert.equal(await fetchShipments(), null);
 });
 
 test("loads inbound 810 message detail with parsed invoice and the EDI invoice source", async (t) => {

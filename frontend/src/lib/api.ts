@@ -996,7 +996,9 @@ export async function fetchEdiMessageDetail(id: string): Promise<EdiMessageDetai
   }
 }
 
-export type ExpectedReceiptStatus = "EXPECTED" | "CONFIRMED";
+export type ExpectedReceiptStatus = "EXPECTED" | "CONFIRMED" | "CANCELLED";
+/** EDI = inbound 856; PORTAL = supplier ship confirmation (shipmentId holds the shipment no). */
+export type ExpectedReceiptSource = "EDI" | "PORTAL";
 export type ExpectedLineStatus = "OK" | "EXCEPTION";
 
 export type ExpectedReceiptLine = {
@@ -1011,13 +1013,17 @@ export type ExpectedReceiptLine = {
   exceptionDetail: string | null;
 };
 
-/** Expected receipt created (asynchronously) from an inbound ASN; pre-fills the goods receipt form. */
+/**
+ * Expected receipt created (asynchronously) from an inbound ASN (EDI 856) or a confirmed portal shipment; pre-fills
+ * the goods receipt form.
+ */
 export type ExpectedReceipt = {
   id: number;
   poNo: string;
   shipmentId: string;
   shipDate: string | null;
-  ediMessageId: number;
+  ediMessageId: number | null;
+  source: ExpectedReceiptSource;
   status: ExpectedReceiptStatus;
   grNo: string | null;
   confirmedBy: string | null;
@@ -1046,8 +1052,9 @@ function isExpectedReceipt(value: unknown): value is ExpectedReceipt {
     && "poNo" in value && typeof value.poNo === "string"
     && "shipmentId" in value && typeof value.shipmentId === "string"
     && "shipDate" in value && (value.shipDate === null || typeof value.shipDate === "string")
-    && "ediMessageId" in value && typeof value.ediMessageId === "number"
-    && "status" in value && (value.status === "EXPECTED" || value.status === "CONFIRMED")
+    && "ediMessageId" in value && (value.ediMessageId === null || typeof value.ediMessageId === "number")
+    && "source" in value && (value.source === "EDI" || value.source === "PORTAL")
+    && "status" in value && (value.status === "EXPECTED" || value.status === "CONFIRMED" || value.status === "CANCELLED")
     && "grNo" in value && (value.grNo === null || typeof value.grNo === "string")
     && "createdAt" in value && typeof value.createdAt === "string"
     && "version" in value && typeof value.version === "number"
@@ -1099,6 +1106,244 @@ export async function fetchExpectedReceipt(id: string): Promise<ExpectedReceipt 
     return data;
   } catch (error) {
     console.error("Unable to load expected receipt.", error);
+    return null;
+  }
+}
+
+// --- Shipping (supplier ship confirmation) ---------------------------------------------------------------------
+
+export type ShipmentStatus = "DRAFT" | "CONFIRMED" | "CANCELLED";
+export type PackageType = "SINGLE" | "MIXED" | "MASTER";
+
+export type ShipmentSummary = {
+  id: number;
+  shipmentNo: string;
+  supplierCode: string;
+  poNo: string;
+  shipToPlantCode: string;
+  shipDate: string;
+  carrier: string | null;
+  trackingNo: string | null;
+  eta: string | null;
+  status: ShipmentStatus;
+  confirmedBy: string | null;
+  confirmedAt: string | null;
+  createdAt: string;
+  version: number;
+  packageCount: number;
+  totalQty: number;
+};
+
+export type ShipmentPage = {
+  content: ShipmentSummary[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export type ShipmentPackageLine = {
+  id: number;
+  packageId: number;
+  poLineNo: number;
+  itemCode: string;
+  qty: number;
+};
+
+export type ShipmentPackage = {
+  id: number;
+  packageNo: string;
+  packageType: PackageType;
+  parentPackageId: number | null;
+  labelPrintCount: number;
+  childCount: number;
+  lines: ShipmentPackageLine[];
+};
+
+export type ShipmentDetail = {
+  id: number;
+  shipmentNo: string;
+  supplierCode: string;
+  poNo: string;
+  shipToPlantCode: string;
+  shipDate: string;
+  carrier: string | null;
+  trackingNo: string | null;
+  eta: string | null;
+  status: ShipmentStatus;
+  confirmedBy: string | null;
+  confirmedAt: string | null;
+  cancelledBy: string | null;
+  cancelledAt: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedBy: string;
+  updatedAt: string;
+  version: number;
+  packages: ShipmentPackage[];
+  lineTotals: { poLineNo: number; itemCode: string; qty: number }[];
+};
+
+export type ShippableLine = {
+  poLineNo: number;
+  itemCode: string;
+  orderedQty: number;
+  receivedQty: number;
+  inTransitQty: number;
+  remainingQty: number;
+};
+
+export type ShippableOrder = {
+  poNo: string;
+  supplierCode: string;
+  shipToPlantCode: string;
+  poStatus: string;
+  shippable: boolean;
+  lines: ShippableLine[];
+};
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isShipmentStatus(value: unknown): value is ShipmentStatus {
+  return value === "DRAFT" || value === "CONFIRMED" || value === "CANCELLED";
+}
+
+function isPackageType(value: unknown): value is PackageType {
+  return value === "SINGLE" || value === "MIXED" || value === "MASTER";
+}
+
+function isShipmentHeader(v: Record<string, unknown>): boolean {
+  return typeof v.id === "number"
+    && typeof v.shipmentNo === "string"
+    && typeof v.supplierCode === "string"
+    && typeof v.poNo === "string"
+    && typeof v.shipToPlantCode === "string"
+    && typeof v.shipDate === "string"
+    && isNullableString(v.carrier)
+    && isNullableString(v.trackingNo)
+    && isNullableString(v.eta)
+    && isShipmentStatus(v.status)
+    && isNullableString(v.confirmedBy)
+    && typeof v.version === "number";
+}
+
+function isShipmentSummary(value: unknown): value is ShipmentSummary {
+  return isObject(value) && isShipmentHeader(value)
+    && typeof value.packageCount === "number"
+    && typeof value.totalQty === "number";
+}
+
+function isShipmentPage(value: unknown): value is ShipmentPage {
+  return isObject(value)
+    && Array.isArray(value.content) && value.content.every(isShipmentSummary)
+    && typeof value.page === "number"
+    && typeof value.totalElements === "number"
+    && typeof value.totalPages === "number";
+}
+
+function isShipmentPackage(value: unknown): value is ShipmentPackage {
+  return isObject(value)
+    && typeof value.id === "number"
+    && typeof value.packageNo === "string"
+    && isPackageType(value.packageType)
+    && (value.parentPackageId === null || typeof value.parentPackageId === "number")
+    && typeof value.labelPrintCount === "number"
+    && typeof value.childCount === "number"
+    && Array.isArray(value.lines)
+    && value.lines.every((l) => isObject(l) && typeof l.poLineNo === "number"
+      && typeof l.itemCode === "string" && typeof l.qty === "number");
+}
+
+function isShipmentDetail(value: unknown): value is ShipmentDetail {
+  return isObject(value) && isShipmentHeader(value)
+    && typeof value.createdBy === "string"
+    && Array.isArray(value.packages) && value.packages.every(isShipmentPackage)
+    && Array.isArray(value.lineTotals);
+}
+
+function isShippableOrder(value: unknown): value is ShippableOrder {
+  return isObject(value)
+    && typeof value.poNo === "string"
+    && typeof value.supplierCode === "string"
+    && typeof value.shippable === "boolean"
+    && Array.isArray(value.lines)
+    && value.lines.every((l) => isObject(l) && typeof l.poLineNo === "number" && typeof l.itemCode === "string"
+      && typeof l.orderedQty === "number" && typeof l.receivedQty === "number"
+      && typeof l.inTransitQty === "number" && typeof l.remainingQty === "number");
+}
+
+async function fetchJson<T>(
+  path: string,
+  guard: (value: unknown) => value is T,
+  label: string,
+): Promise<T | "not_found" | null> {
+  try {
+    const res = await fetch(`${backend}${path}`, {
+      headers: { "X-Demo-User": await getDemoUser() },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.status === 404) return "not_found";
+    if (!res.ok) throw new Error(`${label} API returned HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    if (!guard(data)) throw new Error(`${label} API returned an invalid response`);
+    return data;
+  } catch (error) {
+    console.error(`Unable to load ${label.toLowerCase()}.`, error);
+    return null;
+  }
+}
+
+/** Shipments visible to the current demo user (a supplier user only gets its own); null on failure. */
+export async function fetchShipments(params: {
+  poNo?: string;
+  status?: ShipmentStatus;
+  page?: number;
+  size?: number;
+} = {}): Promise<ShipmentPage | null> {
+  const qs = new URLSearchParams();
+  if (params.poNo?.trim()) qs.set("poNo", params.poNo.trim());
+  if (params.status) qs.set("status", params.status);
+  if (params.page !== undefined) qs.set("page", String(params.page));
+  if (params.size !== undefined) qs.set("size", String(params.size));
+  const query = qs.toString();
+  const result = await fetchJson(`/api/shipping/shipments${query ? `?${query}` : ""}`, isShipmentPage, "Shipping");
+  return result === "not_found" ? null : result;
+}
+
+export async function fetchShipment(id: string): Promise<ShipmentDetail | "not_found" | null> {
+  return fetchJson(`/api/shipping/shipments/${encodeURIComponent(id)}`, isShipmentDetail, "Shipping");
+}
+
+export async function fetchShippableOrder(poNo: string): Promise<ShippableOrder | "not_found" | null> {
+  return fetchJson(`/api/shipping/orders/${encodeURIComponent(poNo)}/shippable`, isShippableOrder, "Shipping");
+}
+
+/**
+ * Label PDF of one package or of every package of a shipment. Each call is a print (the backend increments the
+ * print count; prints after the first are audited as reissues). 409 = shipment not confirmed.
+ */
+export async function fetchLabelPdf(
+  kind: "package" | "shipment",
+  id: string,
+): Promise<{ body: ArrayBuffer; contentDisposition: string | null } | "not_found" | "conflict" | null> {
+  const path = kind === "package"
+    ? `/api/shipping/packages/${encodeURIComponent(id)}/label.pdf`
+    : `/api/shipping/shipments/${encodeURIComponent(id)}/labels.pdf`;
+  try {
+    const res = await fetch(`${backend}${path}`, {
+      headers: { "X-Demo-User": await getDemoUser() },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (res.status === 404) return "not_found";
+    if (res.status === 409) return "conflict";
+    if (!res.ok) throw new Error(`Shipping API returned HTTP ${res.status}`);
+    return { body: await res.arrayBuffer(), contentDisposition: res.headers.get("Content-Disposition") };
+  } catch (error) {
+    console.error("Unable to load shipping label.", error);
     return null;
   }
 }
