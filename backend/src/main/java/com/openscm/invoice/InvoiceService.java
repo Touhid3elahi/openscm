@@ -17,15 +17,20 @@ import java.util.Set;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.openscm.events.EdiInvoiceFailed;
+import com.openscm.events.EdiInvoiceProcessed;
 import com.openscm.events.InvoiceApprovedForPayment;
 import com.openscm.events.InvoiceMatched;
 import com.openscm.events.InvoicePutOnHold;
+import com.openscm.events.InvoiceReceivedViaEdi;
 import com.openscm.events.InvoiceRejected;
 import com.openscm.identity.CurrentUserProvider;
 import com.openscm.purchasing.PurchaseOrderQuery;
 import com.openscm.purchasing.PurchaseOrderSnapshot;
 import com.openscm.purchasing.PurchaseOrderStatus;
 import com.openscm.receiving.GoodsReceiptQuery;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
@@ -35,6 +40,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 class InvoiceService {
+
+    private static final Logger log = LoggerFactory.getLogger(InvoiceService.class);
+    /** Event payloads must stay small (event_publication.serialized_event is 4000 chars). */
+    private static final int REASON_MAX_LENGTH = 500;
 
     private final InvoiceMapper mapper;
     private final PurchaseOrderQuery purchaseOrders;
@@ -83,6 +92,67 @@ class InvoiceService {
         PurchaseOrderSnapshot po = purchaseOrders.lockForInvoice(poNo).orElseThrow(() ->
                 new InvoiceValidationException(
                         "Invoice validation failed", Map.of("poNo", "Unknown purchase order: " + poNo)));
+        return createLocked(
+                new CreateInput(invoiceNo, supplierCode, poNo, input.invoiceDate(), currency, input.lines()),
+                po, currentUserProvider.currentUser(), InvoiceSource.MANUAL, null);
+    }
+
+    /**
+     * Creates the invoice for an accepted inbound 810 through the same path as {@link #create} (so the normal
+     * 3-way match runs) with source EDI. Idempotent: under the PO row lock, a message that already has its invoice
+     * (republished or re-delivered event) is skipped with an INFO log. Domain failures (e.g. a manual invoice with
+     * the same number created meanwhile) are published as {@link EdiInvoiceFailed} instead of thrown, so the
+     * publication completes; they are raised before any write, and the self-invocation of {@code createLocked}
+     * keeps the transaction committable.
+     */
+    void createFromEdi(InvoiceReceivedViaEdi event) {
+        String actor = event.actor();
+        PurchaseOrderSnapshot po = purchaseOrders.lockForInvoice(event.poNo()).orElse(null);
+        if (mapper.countByEdiMessageId(event.messageId()) > 0) {
+            log.info("Invoice for EDI message {} already exists; skipping duplicate InvoiceReceivedViaEdi",
+                    event.messageId());
+            return;
+        }
+        if (po == null) {
+            ediFailed(event, "Unknown purchase order: " + event.poNo());
+            return;
+        }
+        CreateInput input = new CreateInput(
+                event.invoiceNo(),
+                event.supplierCode(),
+                event.poNo(),
+                event.invoiceDate(),
+                event.currency() != null ? event.currency() : po.currency(),
+                event.lines().stream()
+                        .map(l -> new LineInput(l.poLineNo(), l.quantity(), l.unitPrice()))
+                        .toList());
+        try {
+            InvoiceDetail created = createLocked(input, po, actor, InvoiceSource.EDI, event.messageId());
+            eventPublisher.publishEvent(new EdiInvoiceProcessed(
+                    event.messageId(), created.id(), created.invoiceNo(), created.supplierCode(), created.poNo(),
+                    created.status().name(), actor, Instant.now()));
+        } catch (InvoiceValidationException ex) {
+            ediFailed(event, String.join("; ", ex.getFieldErrors().values()));
+        } catch (InvalidInvoiceStateException ex) {
+            ediFailed(event, ex.getMessage());
+        }
+    }
+
+    private void ediFailed(InvoiceReceivedViaEdi event, String reason) {
+        log.info("Inbound 810 message {} could not be turned into an invoice: {}", event.messageId(), reason);
+        eventPublisher.publishEvent(new EdiInvoiceFailed(
+                event.messageId(), event.invoiceNo(), event.supplierCode(), event.poNo(),
+                reason.length() > REASON_MAX_LENGTH ? reason.substring(0, REASON_MAX_LENGTH) : reason,
+                event.actor(), Instant.now()));
+    }
+
+    /** Validates and inserts under the caller's PO row lock; every domain check runs before the first write. */
+    private InvoiceDetail createLocked(
+            CreateInput input, PurchaseOrderSnapshot po, String actor, InvoiceSource source, Long ediMessageId) {
+        String poNo = input.poNo();
+        String supplierCode = input.supplierCode();
+        String invoiceNo = input.invoiceNo();
+        String currency = input.currency();
 
         Map<Integer, PurchaseOrderSnapshot.Line> poLines = new HashMap<>();
         po.lines().forEach(l -> poLines.put(l.lineNo(), l));
@@ -93,7 +163,6 @@ class InvoiceService {
             throw duplicateInvoiceNo(supplierCode, invoiceNo);
         }
 
-        String actor = currentUserProvider.currentUser();
         long id = mapper.nextInvoiceId();
         List<InvoiceLine> lines = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
@@ -107,7 +176,8 @@ class InvoiceService {
         }
 
         try {
-            mapper.insertInvoice(id, invoiceNo, supplierCode, poNo, input.invoiceDate(), currency, total, actor);
+            mapper.insertInvoice(
+                    id, invoiceNo, supplierCode, poNo, input.invoiceDate(), currency, total, actor, source, ediMessageId);
         } catch (DuplicateKeyException ex) {
             throw duplicateInvoiceNo(supplierCode, invoiceNo);
         }

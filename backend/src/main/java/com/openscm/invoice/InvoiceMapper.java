@@ -22,7 +22,9 @@ interface InvoiceMapper {
             @Param("invoiceDate") LocalDate invoiceDate,
             @Param("currency") String currency,
             @Param("totalAmount") BigDecimal totalAmount,
-            @Param("createdBy") String createdBy);
+            @Param("createdBy") String createdBy,
+            @Param("source") InvoiceSource source,
+            @Param("ediMessageId") Long ediMessageId);
 
     void insertLine(
             @Param("invoiceId") long invoiceId,
@@ -43,6 +45,8 @@ interface InvoiceMapper {
             @Param("offset") int offset);
 
     long countAll(@Param("poNo") String poNo, @Param("status") InvoiceStatus status);
+
+    long countByEdiMessageId(@Param("ediMessageId") long ediMessageId);
 
     long countByInvoiceNo(@Param("supplierCode") String supplierCode, @Param("invoiceNo") String invoiceNo);
 

@@ -1,22 +1,29 @@
 package com.openscm.edi;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import com.openscm.events.AsnProcessingFailed;
 import com.openscm.events.AsnReceived;
+import com.openscm.events.EdiInvoiceFailed;
+import com.openscm.events.InvoiceReceivedViaEdi;
 import com.openscm.identity.CurrentUserProvider;
+import com.openscm.invoice.InvoiceQuery;
 import com.openscm.purchasing.PurchaseOrderQuery;
 import com.openscm.purchasing.PurchaseOrderSnapshot;
 import com.openscm.purchasing.PurchaseOrderStatus;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Accepts inbound X12 856 files: parses and validates them, stores the interchange as an IN message
- * (RECEIVED, or FAILED with the reason) and publishes {@link AsnReceived}. Rejections are returned as a result
- * (not thrown) so the FAILED row and its audit event are committed.
+ * Accepts inbound X12 856 and 810 files: parses and validates them, stores the interchange as an IN message
+ * (RECEIVED, or FAILED with the reason) and publishes {@link AsnReceived} / {@link InvoiceReceivedViaEdi}.
+ * Rejections are returned as a result (not thrown) so the FAILED row and its audit event are committed.
  */
 @Service
 @Transactional
@@ -30,26 +37,31 @@ class EdiInboundService {
         ACCEPTED,
         /** Malformed file or unknown purchase order: 422. */
         REJECTED,
-        /** Purchase order in the wrong state, or duplicate shipment: 409. */
+        /** Purchase order in the wrong state, duplicate shipment or duplicate supplier invoice number: 409. */
         CONFLICT
     }
 
-    record Result(long messageId, Outcome outcome, String poNo, String shipmentId, int lineCount, List<String> errors) {
+    record Result(long messageId, Outcome outcome, String transactionSet, String poNo, String shipmentId,
+                  String invoiceNo, int lineCount, List<String> errors) {
     }
 
     private final EdiMessageMapper mapper;
     private final PurchaseOrderQuery purchaseOrders;
+    private final InvoiceQuery invoices;
     private final CurrentUserProvider currentUserProvider;
     private final ApplicationEventPublisher eventPublisher;
     private final X12AsnReader reader = new X12AsnReader();
+    private final X12InvoiceReader invoiceReader = new X12InvoiceReader();
 
     EdiInboundService(
             EdiMessageMapper mapper,
             PurchaseOrderQuery purchaseOrders,
+            InvoiceQuery invoices,
             CurrentUserProvider currentUserProvider,
             ApplicationEventPublisher eventPublisher) {
         this.mapper = mapper;
         this.purchaseOrders = purchaseOrders;
+        this.invoices = invoices;
         this.currentUserProvider = currentUserProvider;
         this.eventPublisher = eventPublisher;
     }
@@ -87,7 +99,8 @@ class EdiInboundService {
                 asn.lines().stream()
                         .map(l -> new AsnReceived.Line(l.poLineNo(), l.itemCode(), l.shippedQty()))
                         .toList()));
-        return new Result(id, Outcome.ACCEPTED, asn.poNo(), asn.shipmentId(), asn.lines().size(), List.of());
+        return new Result(id, Outcome.ACCEPTED, X12AsnReader.TRANSACTION_SET, asn.poNo(), asn.shipmentId(), null,
+                asn.lines().size(), List.of());
     }
 
     private Result fail(String payload, X12AsnReader.Asn asn, Outcome outcome, List<String> errors) {
@@ -99,7 +112,8 @@ class EdiInboundService {
                 truncate(String.join("; ", errors), REASON_MAX_LENGTH),
                 currentUserProvider.currentUser(),
                 Instant.now()));
-        return new Result(id, outcome, asn.poNo(), asn.shipmentId(), asn.lines().size(), errors);
+        return new Result(id, outcome, X12AsnReader.TRANSACTION_SET, asn.poNo(), asn.shipmentId(), null,
+                asn.lines().size(), errors);
     }
 
     private long store(String payload, X12AsnReader.Asn asn, EdiStatus status, String errorText) {
@@ -115,6 +129,98 @@ class EdiInboundService {
                 truncate(asn.shipmentId()),
                 errorText);
         return id;
+    }
+
+    /**
+     * Inbound 810: the file must be valid, the PO known and PARTIALLY_RECEIVED/RECEIVED, every IT101 a line of the
+     * PO, and the supplier invoice number new. Duplicates are race-safe: the PO row lock serializes uploads for the
+     * same order, and the unique accepted_invoice_key catches the same supplier invoice sent for different orders.
+     */
+    Result receive810(String payload) {
+        X12InvoiceReader.Result parsed = invoiceReader.read(payload);
+        X12InvoiceReader.Invoice invoice = parsed.invoice();
+        if (!parsed.ok()) {
+            return fail810(payload, invoice, Outcome.REJECTED, parsed.errors());
+        }
+
+        PurchaseOrderSnapshot po = purchaseOrders.lockForInvoice(invoice.poNo()).orElse(null);
+        if (po == null) {
+            return fail810(payload, invoice, Outcome.REJECTED, List.of("Unknown purchase order: " + invoice.poNo()));
+        }
+        List<String> errors = new ArrayList<>();
+        String currency = invoice.currency() != null ? invoice.currency() : po.currency();
+        if (invoice.currency() == null) {
+            errors.addAll(X12InvoiceReader.checkTotal(invoice, currency));
+        }
+        Set<Integer> poLines = po.lines().stream().map(PurchaseOrderSnapshot.Line::lineNo).collect(Collectors.toSet());
+        for (X12InvoiceReader.Line line : invoice.lines()) {
+            if (!poLines.contains(line.poLineNo())) {
+                errors.add("IT1 line " + line.position() + ": purchase order " + invoice.poNo() + " has no line "
+                        + line.poLineNo());
+            }
+        }
+        if (!errors.isEmpty()) {
+            return fail810(payload, invoice, Outcome.REJECTED, errors);
+        }
+        if (po.status() != PurchaseOrderStatus.PARTIALLY_RECEIVED && po.status() != PurchaseOrderStatus.RECEIVED) {
+            return fail810(payload, invoice, Outcome.CONFLICT, List.of("Purchase order " + invoice.poNo() + " is "
+                    + po.status() + "; an invoice can only be accepted for PARTIALLY_RECEIVED or RECEIVED orders"));
+        }
+        String key = invoiceKey(invoice);
+        if (invoices.existsInvoiceNo(invoice.supplierCode(), invoice.invoiceNo())
+                || mapper.countAcceptedInvoice(key) > 0) {
+            return fail810(payload, invoice, Outcome.CONFLICT, List.of(duplicateInvoice(invoice)));
+        }
+
+        long id = mapper.nextMessageId();
+        try {
+            mapper.insertInvoice(id, invoice.poNo(), invoice.interchangeControl(), EdiStatus.RECEIVED, payload,
+                    invoice.invoiceNo(), invoice.supplierCode(), key, null);
+        } catch (DuplicateKeyException ex) {
+            // A concurrent upload of the same supplier invoice (for another PO) committed first.
+            return fail810(payload, invoice, Outcome.CONFLICT, List.of(duplicateInvoice(invoice)));
+        }
+        eventPublisher.publishEvent(new InvoiceReceivedViaEdi(
+                id,
+                invoice.invoiceNo(),
+                invoice.supplierCode(),
+                invoice.poNo(),
+                invoice.invoiceDate(),
+                currency,
+                invoice.totalAmount(),
+                currentUserProvider.currentUser(),
+                Instant.now(),
+                invoice.lines().stream()
+                        .map(l -> new InvoiceReceivedViaEdi.Line(l.poLineNo(), l.quantity(), l.unitPrice()))
+                        .toList()));
+        return new Result(id, Outcome.ACCEPTED, X12InvoiceReader.TRANSACTION_SET, invoice.poNo(), null,
+                invoice.invoiceNo(), invoice.lines().size(), List.of());
+    }
+
+    private Result fail810(String payload, X12InvoiceReader.Invoice invoice, Outcome outcome, List<String> errors) {
+        long id = mapper.nextMessageId();
+        mapper.insertInvoice(id, truncate(invoice.poNo()), invoice.interchangeControl(), EdiStatus.FAILED, payload,
+                truncate(invoice.invoiceNo(), 40), truncate(invoice.supplierCode(), 20), null,
+                String.join("\n", errors));
+        eventPublisher.publishEvent(new EdiInvoiceFailed(
+                id,
+                truncate(invoice.invoiceNo(), 40),
+                truncate(invoice.supplierCode(), 20),
+                truncate(invoice.poNo()),
+                truncate(String.join("; ", errors), REASON_MAX_LENGTH),
+                currentUserProvider.currentUser(),
+                Instant.now()));
+        return new Result(id, outcome, X12InvoiceReader.TRANSACTION_SET, invoice.poNo(), null, invoice.invoiceNo(),
+                invoice.lines().size(), errors);
+    }
+
+    private static String invoiceKey(X12InvoiceReader.Invoice invoice) {
+        return invoice.supplierCode() + "|" + invoice.invoiceNo();
+    }
+
+    private static String duplicateInvoice(X12InvoiceReader.Invoice invoice) {
+        return "Duplicate invoice: invoice " + invoice.invoiceNo() + " was already received for supplier "
+                + invoice.supplierCode();
     }
 
     private static String truncate(String value) {

@@ -25,10 +25,34 @@ interface EdiMessageMapper {
             @Param("shipmentId") String shipmentId,
             @Param("errorText") String errorText);
 
+    /**
+     * Inbound 810 row. {@code acceptedInvoiceKey} (supplier|invoice no) is set only for accepted (RECEIVED) rows;
+     * its unique constraint rejects a concurrent second acceptance with a DuplicateKeyException.
+     */
+    void insertInvoice(
+            @Param("id") long id,
+            @Param("poNo") String poNo,
+            @Param("controlNumber") String controlNumber,
+            @Param("status") EdiStatus status,
+            @Param("payload") String payload,
+            @Param("invoiceNo") String invoiceNo,
+            @Param("supplierCode") String supplierCode,
+            @Param("acceptedInvoiceKey") String acceptedInvoiceKey,
+            @Param("errorText") String errorText);
+
+    /** Inbound 810 accepted (RECEIVED/PROCESSED) for the same supplier invoice key. */
+    long countAcceptedInvoice(@Param("acceptedInvoiceKey") String acceptedInvoiceKey);
+
+    /** RECEIVED -> PROCESSED and link the created invoice; returns 0 when the message is in any other state. */
+    int markInvoiceProcessed(@Param("id") long id, @Param("invoiceId") long invoiceId);
+
     /** RECEIVED -> PROCESSED; returns 0 when the message is in any other state. */
     int markProcessed(@Param("id") long id);
 
-    /** RECEIVED -> FAILED with a reason; returns 0 when the message is in any other state. */
+    /**
+     * RECEIVED -> FAILED with a reason (also releases an 810's accepted invoice key so a corrected file can be
+     * sent); returns 0 when the message is in any other state.
+     */
     int markFailed(@Param("id") long id, @Param("errorText") String errorText);
 
     /** Inbound 856 for the same PO and shipment that was accepted (RECEIVED/PROCESSED). */

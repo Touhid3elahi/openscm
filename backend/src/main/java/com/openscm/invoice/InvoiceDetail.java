@@ -5,7 +5,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** Invoice header with its lines and the latest 3-way match evidence. */
+/** Invoice header with its lines and the latest 3-way match evidence; {@code ediMessageId} is set for EDI invoices. */
 public record InvoiceDetail(
         Long id,
         String invoiceNo,
@@ -25,6 +25,8 @@ public record InvoiceDetail(
         String createdBy,
         LocalDateTime createdAt,
         int version,
+        InvoiceSource source,
+        Long ediMessageId,
         List<InvoiceLine> lines,
         MatchResult match) {
 
@@ -48,6 +50,8 @@ public record InvoiceDetail(
                 header.createdBy(),
                 header.createdAt(),
                 header.version(),
+                header.source(),
+                header.ediMessageId(),
                 lines,
                 match);
     }

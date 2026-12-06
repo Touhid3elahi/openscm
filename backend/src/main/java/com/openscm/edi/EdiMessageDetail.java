@@ -4,12 +4,24 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-/** One EDI message with its parse errors and (inbound 856 only) the parsed view of the stored file. */
-public record EdiMessageDetail(EdiMessage message, List<String> errors, ParsedAsn parsed) {
+/**
+ * One EDI message with its parse errors and the parsed view of the stored file: {@code parsed} for an inbound 856,
+ * {@code parsedInvoice} for an inbound 810 (both null otherwise).
+ */
+public record EdiMessageDetail(EdiMessage message, List<String> errors, ParsedAsn parsed, ParsedInvoice parsedInvoice) {
 
     public record ParsedAsn(String shipmentId, LocalDate shipDate, String poNo, List<ParsedLine> lines) {
     }
 
     public record ParsedLine(int position, Integer poLineNo, String itemCode, BigDecimal shippedQty) {
+    }
+
+    /** {@code currency} is null when the file had no CUR segment (the PO currency applies). */
+    public record ParsedInvoice(String invoiceNo, LocalDate invoiceDate, String poNo, String supplierCode,
+                                String currency, BigDecimal totalAmount, List<ParsedInvoiceLine> lines) {
+    }
+
+    public record ParsedInvoiceLine(int position, int poLineNo, BigDecimal quantity, String unitOfMeasure,
+                                    BigDecimal unitPrice, String buyerPart) {
     }
 }
