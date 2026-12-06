@@ -81,7 +81,9 @@ class EdiMessageService {
         return mapper.findById(id);
     }
 
-    /** One message with its errors and, for an inbound 856 or 810, the parsed view of the stored file. */
+    /**
+     * One message with its errors and, for an inbound 856 or 810, the parsed view of the stored file and its 997.
+     */
     Optional<EdiMessageDetail> detail(long id) {
         return mapper.findById(id).map(m -> {
             EdiMessageDetail.ParsedAsn parsed = null;
@@ -114,8 +116,17 @@ class EdiMessageService {
             List<String> errors = m.errorText() == null || m.errorText().isBlank()
                     ? List.of()
                     : List.of(m.errorText().split("\\R"));
-            return new EdiMessageDetail(m, errors, parsed, parsedInvoice);
+            EdiMessageDetail.Acknowledgment acknowledgment = m.direction() == EdiDirection.IN
+                    ? mapper.findAcknowledgment(m.id()).map(EdiMessageService::toAcknowledgment).orElse(null)
+                    : null;
+            return new EdiMessageDetail(m, errors, parsed, parsedInvoice, acknowledgment);
         });
+    }
+
+    private static EdiMessageDetail.Acknowledgment toAcknowledgment(EdiMessage ack) {
+        X12AcknowledgmentWriter.Code code = X12AcknowledgmentWriter.codeOf(ack.payload());
+        return new EdiMessageDetail.Acknowledgment(ack.id(), ack.controlNumber(), code == null ? null : code.name(),
+                ack.createdAt());
     }
 
     private X12PurchaseOrderWriter.Order toOrder(PurchaseOrderSnapshot po) {

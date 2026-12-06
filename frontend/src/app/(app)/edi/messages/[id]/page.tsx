@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import {
   fetchEdiMessageDetail,
   fetchExpectedReceipts,
+  type AckCode,
   type EdiMessageStatus,
   type ExpectedReceipt,
 } from "@/lib/api";
@@ -16,6 +17,12 @@ const STATUS_LABEL: Record<EdiMessageStatus, Key> = {
   FAILED: "ediStatusFailed",
   RECEIVED: "ediStatusReceived",
   PROCESSED: "ediStatusProcessed",
+};
+
+const ACK_CODE_LABEL: Record<AckCode, Key> = {
+  A: "ack997CodeA",
+  E: "ack997CodeE",
+  R: "ack997CodeR",
 };
 
 export default async function EdiMessageDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -42,7 +49,7 @@ export default async function EdiMessageDetailPage({ params }: { params: Promise
     );
   }
 
-  const { message, errors, parsed, parsedInvoice } = detail;
+  const { message, errors, parsed, parsedInvoice, acknowledgment } = detail;
   const isAsn = message.direction === "IN" && message.transactionSet === "856";
   const isInvoice = message.direction === "IN" && message.transactionSet === "810";
   let expected: ExpectedReceipt | null = null;
@@ -188,6 +195,43 @@ export default async function EdiMessageDetailPage({ params }: { params: Promise
             </Button>
           )}
         </div>
+      )}
+
+      {message.direction === "IN" && (
+        <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">
+          <h2 className="text-base font-semibold text-slate-800">{t("functionalAck997", lang)}</h2>
+          {acknowledgment === null ? (
+            <p className="text-sm text-slate-500">{t("ack997Pending", lang)}</p>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+              <Field
+                label={t("ack997Code", lang)}
+                value={acknowledgment.code ? t(ACK_CODE_LABEL[acknowledgment.code], lang) : "-"}
+              />
+              <Field label={t("controlNumber", lang)} value={acknowledgment.controlNumber} mono />
+              <Field label={t("createdAt", lang)} value={acknowledgment.createdAt.replace("T", " ")} />
+              <div className="flex flex-wrap gap-2">
+                <Button asChild variant="outline" size="sm">
+                  <Link href={`/edi/messages/${acknowledgment.id}`}>{t("ack997Open", lang)}</Link>
+                </Button>
+                <Button asChild variant="outline" size="sm">
+                  <a href={`/api/edi/messages/${acknowledgment.id}/raw`} download>
+                    {t("ack997Download", lang)}
+                  </a>
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {message.relatedMessageId !== null && (
+        <p className="text-sm text-slate-600">
+          {t("ack997Acknowledges", lang)}:{" "}
+          <Link className="text-blue-800 underline" href={`/edi/messages/${message.relatedMessageId}`}>
+            #{message.relatedMessageId}
+          </Link>
+        </p>
       )}
 
       {isInvoice && message.status === "RECEIVED" && (

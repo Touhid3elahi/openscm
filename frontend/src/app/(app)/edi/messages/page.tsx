@@ -19,6 +19,7 @@ const TRANSACTION_SETS = [
   ["850", "purchaseOrderEdi850"],
   ["856", "asnShipNotice856"],
   ["810", "invoiceEdi810"],
+  ["997", "functionalAck997"],
 ] as const;
 
 function buildPageHref(poNo: string, type: string, page: number): string {

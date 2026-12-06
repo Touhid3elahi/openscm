@@ -66,7 +66,7 @@ class EdiInvoiceInboundApiTests {
     void cleanup() {
         jdbc.execute("DELETE FROM supplier_invoice_line");
         jdbc.execute("DELETE FROM supplier_invoice");
-        jdbc.execute("DELETE FROM edi_message WHERE direction = 'IN'");
+        jdbc.execute("DELETE FROM edi_message WHERE direction = 'IN' OR transaction_set = '997'");
     }
 
     @Test
@@ -172,7 +172,7 @@ class EdiInvoiceInboundApiTests {
                 .andExpect(jsonPath("$.errors[0]").value("Unknown purchase order: PO-NOPE-810"));
 
         assertEquals("FAILED", jdbc.queryForObject(
-                "SELECT status FROM edi_message WHERE po_no = 'PO-NOPE-810'", String.class));
+                "SELECT status FROM edi_message WHERE direction = 'IN' AND po_no = 'PO-NOPE-810'", String.class));
     }
 
     @Test
