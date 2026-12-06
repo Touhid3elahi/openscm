@@ -23,20 +23,38 @@
 
     <insert id="insert">
         INSERT INTO edi_message (
-            id, direction, transaction_set, po_no, control_number, status, payload
+            id, direction, transaction_set, po_no, control_number, status, payload, shipment_id, error_text
         ) VALUES (
-            #{id}, #{direction}, #{transactionSet}, #{poNo}, #{controlNumber}, #{status}, #{payload}
+            #{id}, #{direction}, #{transactionSet}, #{poNo,jdbcType=VARCHAR}, #{controlNumber,jdbcType=VARCHAR},
+            #{status}, #{payload}, #{shipmentId,jdbcType=VARCHAR}, #{errorText,jdbcType=CLOB}
         )
     </insert>
 
+    <update id="markProcessed">
+        UPDATE edi_message SET status = 'PROCESSED' WHERE id = #{id} AND status = 'RECEIVED'
+    </update>
+
+    <update id="markFailed">
+        UPDATE edi_message SET status = 'FAILED', error_text = #{errorText}
+         WHERE id = #{id} AND status = 'RECEIVED'
+    </update>
+
+    <select id="countAcceptedAsn" resultType="long">
+        SELECT COUNT(*) FROM edi_message
+         WHERE direction = 'IN' AND transaction_set = '856' AND po_no = #{poNo} AND shipment_id = #{shipmentId}
+           AND status IN ('RECEIVED', 'PROCESSED')
+    </select>
+
     <select id="findById" resultType="com.openscm.edi.EdiMessage">
-        SELECT id, direction, transaction_set, po_no, control_number, status, payload, created_at
+        SELECT id, direction, transaction_set, po_no, control_number, status, payload, created_at,
+               shipment_id, error_text
           FROM edi_message
          WHERE id = #{id}
     </select>
 
     <select id="findAll" resultType="com.openscm.edi.EdiMessage">
-        SELECT id, direction, transaction_set, po_no, control_number, status, NULL AS payload, created_at
+        SELECT id, direction, transaction_set, po_no, control_number, status, NULL AS payload, created_at,
+               shipment_id, error_text
           FROM edi_message
         <include refid="filterWhere"/>
          ORDER BY created_at DESC, id DESC

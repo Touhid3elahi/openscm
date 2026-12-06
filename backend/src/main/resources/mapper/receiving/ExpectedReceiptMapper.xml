@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.openscm.receiving.ExpectedReceiptMapper">
+
+    <sql id="headerColumns">
+        id, po_no, shipment_id, ship_date, edi_message_id, status, gr_no, confirmed_by, confirmed_at,
+        created_at, version
+    </sql>
+
+    <select id="nextId" resultType="long">
+        SELECT expected_receipt_seq.NEXTVAL FROM DUAL
+    </select>
+
+    <insert id="insert">
+        INSERT INTO expected_receipt (id, po_no, shipment_id, ship_date, edi_message_id, status, version)
+        VALUES (#{id}, #{poNo}, #{shipmentId}, #{shipDate,jdbcType=DATE}, #{ediMessageId}, 'EXPECTED', 0)
+    </insert>
+
+    <insert id="insertLine">
+        INSERT INTO expected_receipt_line (
+            id, expected_receipt_id, asn_line_no, po_line_no, item_code, shipped_qty, status,
+            exception_code, exception_detail
+        ) VALUES (
+            expected_receipt_line_seq.NEXTVAL, #{expectedReceiptId}, #{asnLineNo},
+            #{poLineNo,jdbcType=NUMERIC}, #{itemCode,jdbcType=VARCHAR}, #{shippedQty}, #{status},
+            #{exceptionCode,jdbcType=VARCHAR}, #{exceptionDetail,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <select id="findById" resultType="com.openscm.receiving.ExpectedReceipt">
+        SELECT <include refid="headerColumns"/> FROM expected_receipt WHERE id = #{id}
+    </select>
+
+    <select id="countByEdiMessageId" resultType="long">
+        SELECT COUNT(*) FROM expected_receipt WHERE edi_message_id = #{ediMessageId}
+    </select>
+
+    <select id="findAll" resultType="com.openscm.receiving.ExpectedReceipt">
+        SELECT <include refid="headerColumns"/>
+          FROM expected_receipt
+        <where>
+            <if test="poNo != null and poNo != ''">
+                AND po_no = #{poNo}
+            </if>
+            <if test="status != null and status != ''">
+                AND status = #{status}
+            </if>
+        </where>
+         ORDER BY id DESC
+         FETCH FIRST #{limit} ROWS ONLY
+    </select>
+
+    <select id="findLines" resultType="com.openscm.receiving.ExpectedReceiptLine">
+        SELECT id, expected_receipt_id, asn_line_no, po_line_no, item_code, shipped_qty, status,
+               exception_code, exception_detail
+          FROM expected_receipt_line
+         WHERE expected_receipt_id = #{expectedReceiptId}
+         ORDER BY asn_line_no
+    </select>
+
+    <select id="sumOpenExpectedByPoNo" resultType="com.openscm.receiving.ReceivedQuantity">
+        SELECT l.po_line_no AS po_line_no, SUM(l.shipped_qty) AS received_qty
+          FROM expected_receipt_line l
+          JOIN expected_receipt e ON e.id = l.expected_receipt_id
+         WHERE e.po_no = #{poNo} AND e.status = 'EXPECTED' AND l.status = 'OK' AND l.po_line_no IS NOT NULL
+         GROUP BY l.po_line_no
+    </select>
+
+    <update id="confirm">
+        UPDATE expected_receipt
+           SET status = 'CONFIRMED', gr_no = #{grNo}, confirmed_by = #{actor},
+               confirmed_at = CURRENT_TIMESTAMP, version = version + 1
+         WHERE id = #{id} AND status = 'EXPECTED'
+    </update>
+</mapper>

@@ -26,19 +26,23 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class GoodsReceiptService {
 
+    private static final String EXPECTED_RECEIPT_STATE = "EXPECTED_RECEIPT_STATE";
     private static final DateTimeFormatter GR_DATE = DateTimeFormatter.BASIC_ISO_DATE;
 
     private final GoodsReceiptMapper mapper;
+    private final ExpectedReceiptMapper expectedReceipts;
     private final PurchaseOrderQuery purchaseOrders;
     private final CurrentUserProvider currentUserProvider;
     private final ApplicationEventPublisher eventPublisher;
 
     GoodsReceiptService(
             GoodsReceiptMapper mapper,
+            ExpectedReceiptMapper expectedReceipts,
             PurchaseOrderQuery purchaseOrders,
             CurrentUserProvider currentUserProvider,
             ApplicationEventPublisher eventPublisher) {
         this.mapper = mapper;
+        this.expectedReceipts = expectedReceipts;
         this.purchaseOrders = purchaseOrders;
         this.currentUserProvider = currentUserProvider;
         this.eventPublisher = eventPublisher;
@@ -47,7 +51,12 @@ class GoodsReceiptService {
     record LineInput(int poLineNo, BigDecimal receivedQty) {
     }
 
-    record PostInput(String poNo, LocalDate receivedDate, String remarks, List<LineInput> lines) {
+    record PostInput(
+            String poNo, LocalDate receivedDate, String remarks, List<LineInput> lines, Long expectedReceiptId) {
+
+        PostInput(String poNo, LocalDate receivedDate, String remarks, List<LineInput> lines) {
+            this(poNo, receivedDate, remarks, lines, null);
+        }
     }
 
     GoodsReceiptDetail post(PostInput input) {
@@ -63,6 +72,10 @@ class GoodsReceiptService {
         if (po.status() != PurchaseOrderStatus.APPROVED && po.status() != PurchaseOrderStatus.PARTIALLY_RECEIVED) {
             throw new InvalidReceiptStateException(
                     "Goods can only be received against APPROVED or PARTIALLY_RECEIVED purchase orders", poNo);
+        }
+
+        if (input.expectedReceiptId() != null) {
+            checkExpectedReceipt(input.expectedReceiptId(), poNo);
         }
 
         Map<Integer, BigDecimal> alreadyReceived = receivedByLine(poNo);
@@ -90,6 +103,12 @@ class GoodsReceiptService {
         String grNo = String.format("GR-%s-%04d", GR_DATE.format(input.receivedDate()), mapper.nextGrNoSeq());
         mapper.insertReceipt(id, grNo, poNo, input.receivedDate(), actor, normalizeRemarks(input.remarks()));
 
+        if (input.expectedReceiptId() != null
+                && expectedReceipts.confirm(input.expectedReceiptId(), grNo, actor) == 0) {
+            throw new InvalidReceiptStateException(
+                    "Expected receipt " + input.expectedReceiptId() + " is already confirmed", EXPECTED_RECEIPT_STATE);
+        }
+
         Map<Integer, BigDecimal> cumulative = new HashMap<>(alreadyReceived);
         List<GoodsReceiptPosted.Line> eventLines = new ArrayList<>();
         for (LineInput line : input.lines()) {
@@ -105,6 +124,21 @@ class GoodsReceiptService {
         eventPublisher.publishEvent(
                 new GoodsReceiptPosted(id, grNo, poNo, actor, Instant.now(), fullyReceived, eventLines));
         return get(grNo).orElseThrow();
+    }
+
+    /** The PO row is already locked by the caller, so the status cannot change concurrently with a receipt. */
+    private void checkExpectedReceipt(long expectedReceiptId, String poNo) {
+        ExpectedReceipt expected = expectedReceipts.findById(expectedReceiptId).orElseThrow(() ->
+                new GoodsReceiptValidationException("Goods receipt validation failed",
+                        Map.of("expectedReceiptId", "Unknown expected receipt: " + expectedReceiptId)));
+        if (!expected.poNo().equals(poNo)) {
+            throw new GoodsReceiptValidationException("Goods receipt validation failed",
+                    Map.of("expectedReceiptId", "Expected receipt belongs to purchase order " + expected.poNo()));
+        }
+        if (!"EXPECTED".equals(expected.status())) {
+            throw new InvalidReceiptStateException(
+                    "Expected receipt " + expectedReceiptId + " is already confirmed", EXPECTED_RECEIPT_STATE);
+        }
     }
 
     @Transactional(readOnly = true)
