@@ -107,4 +107,12 @@
           FROM edi_message
         <include refid="filterWhere"/>
     </select>
+
+    <select id="countByTypeAndStatusSince" resultType="com.openscm.edi.EdiMessageCount">
+        SELECT direction, transaction_set, status, COUNT(*) AS count
+          FROM edi_message
+         WHERE created_at &gt;= #{since}
+         GROUP BY direction, transaction_set, status
+         ORDER BY transaction_set, direction, status
+    </select>
 </mapper>

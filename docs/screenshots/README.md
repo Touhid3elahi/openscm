@@ -5,6 +5,7 @@ Use the English UI, a 1440x900 window, and the user named in brackets.
 
 | File | Screen | Notes |
 |---|---|---|
+| `dashboard.png` | Dashboard (`/dashboard`, the landing page after sign-in) | KPI tiles, supplier table sorted by on-time rate, bar chart; default 90-day range [buyer1] |
 | `po-list.png` | Purchase orders list (`/purchasing/orders`) | Shows one PO in each status [buyer1] |
 | `po-detail-approved.png` | PO detail of an APPROVED / PARTIALLY_RECEIVED order, with the EDI section | Shows the generated 850 [approver1] |
 | `po-approval.png` | PO detail of the SUBMITTED order, approve/reject controls | Also try approving as buyer1 to show the 403 [approver1] |

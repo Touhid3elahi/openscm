@@ -74,4 +74,16 @@
                confirmed_at = CURRENT_TIMESTAMP, version = version + 1
          WHERE id = #{id} AND status = 'EXPECTED'
     </update>
+
+    <select id="findAsnSummaries" resultType="com.openscm.receiving.AsnSummary">
+        SELECT e.po_no, e.shipment_id,
+               COUNT(l.id) AS line_count,
+               SUM(CASE WHEN l.status = 'EXCEPTION' THEN 1 ELSE 0 END) AS exception_line_count
+          FROM expected_receipt e
+          JOIN expected_receipt_line l ON l.expected_receipt_id = e.id
+         WHERE e.po_no IN
+        <foreach collection="poNos" item="poNo" open="(" separator="," close=")">#{poNo}</foreach>
+         GROUP BY e.id, e.po_no, e.shipment_id
+         ORDER BY e.po_no, e.shipment_id
+    </select>
 </mapper>

@@ -162,7 +162,7 @@ class PurchaseOrderService {
         }
 
         String actor = currentUserProvider.currentUser();
-        int updated = mapper.updateStatus(existing.id(), version, PurchaseOrderStatus.SUBMITTED, actor);
+        int updated = mapper.submit(existing.id(), version, actor);
         if (updated == 0) {
             throw new InvalidPurchaseOrderStateException(
                     "Purchase order was modified concurrently or is not in DRAFT status", poNo);

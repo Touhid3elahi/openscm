@@ -136,4 +136,22 @@
            AND version = #{version}
            AND status = 'ON_HOLD'
     </update>
+
+    <select id="findSummariesByPoNos" resultType="com.openscm.invoice.InvoiceSummary">
+        SELECT id, po_no, supplier_code, status,
+               CASE WHEN status IN ('ON_HOLD', 'REJECTED')
+                      OR (status = 'APPROVED_FOR_PAYMENT' AND release_comment IS NOT NULL)
+                    THEN 1 ELSE 0 END AS held
+          FROM supplier_invoice
+         WHERE po_no IN
+        <foreach collection="poNos" item="poNo" open="(" separator="," close=")">#{poNo}</foreach>
+         ORDER BY po_no, id
+    </select>
+
+    <select id="countByStatus" resultType="com.openscm.invoice.InvoiceStatusCount">
+        SELECT status, COUNT(*) AS count
+          FROM supplier_invoice
+         GROUP BY status
+         ORDER BY status
+    </select>
 </mapper>

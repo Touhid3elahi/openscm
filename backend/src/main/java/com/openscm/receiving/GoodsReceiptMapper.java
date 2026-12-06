@@ -42,4 +42,6 @@ interface GoodsReceiptMapper {
     long countAll(@Param("poNo") String poNo);
 
     List<ReceivedQuantity> sumReceivedByPoNo(@Param("poNo") String poNo);
+
+    List<ReceiptSummary> findReceiptSummaries(@Param("poNos") List<String> poNos);
 }

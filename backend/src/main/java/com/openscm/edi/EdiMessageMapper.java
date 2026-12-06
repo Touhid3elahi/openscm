@@ -1,5 +1,6 @@
 package com.openscm.edi;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -81,4 +82,6 @@ interface EdiMessageMapper {
             @Param("offset") int offset);
 
     long countAll(@Param("poNo") String poNo, @Param("transactionSet") String transactionSet);
+
+    List<EdiMessageCount> countByTypeAndStatusSince(@Param("since") LocalDateTime since);
 }

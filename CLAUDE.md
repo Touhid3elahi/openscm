@@ -3,14 +3,14 @@
 Procure-to-Pay + supply-chain EDI platform. Portfolio project, public repo.
 
 ## Stack
-- backend/: Java 21, Spring Boot 3.5, Spring Modulith 1.4 (modular monolith), MyBatis (SQL in resources/mapper/**/*.xml), Flyway (latest migration: V15)
+- backend/: Java 21, Spring Boot 3.5, Spring Modulith 1.4 (modular monolith), MyBatis (SQL in resources/mapper/**/*.xml), Flyway (latest migration: V16)
 - DB: Oracle is primary. Dev/test uses H2 in Oracle mode. Postgres support is paused (see ADR-002). Add new migrations ONLY under `db/migration/oracle`. Do not add `databaseId="postgres"` SQL for new features.
 - frontend/: Next.js 16 (App Router, server components), TypeScript, Tailwind, shadcn/radix. Bilingual ja/en via src/lib/i18n.ts. Read frontend/AGENTS.md before frontend work.
 - edi-engine/: not started yet (X12 850/856/810/997; 850 out, 856 in, 810 in and 997 out live in the backend `edi` module). EDI spec PDFs are in repo root — read only the pages you need.
 - No Docker on the dev PC. Don't add steps that need it to run tests.
 
 ## Modules (backend/src/main/java/com/openscm)
-masterdata, purchasing, receiving, invoice, edi, shipping, notification, audit, identity, events.
+masterdata, purchasing, receiving, invoice, edi, reporting, shipping, notification, audit, identity, events.
 - Respect ADR-001 (docs/adr/0001-modular-monolith.md): modules talk via public API or domain events only; no reaching into another module's internals.
 - Spring Modulith forbids module cycles. Cross-module event records that would create one live in `events` (e.g. `GoodsReceiptPosted`: receiving publishes, purchasing + audit listen, while receiving reads POs via purchasing's public `PurchaseOrderQuery`). `events` holds only immutable event records.
 - Cross-module side effects (audit, notification) = domain events + @ApplicationModuleListener.
@@ -20,7 +20,7 @@ masterdata, purchasing, receiving, invoice, edi, shipping, notification, audit, 
 Keycloak authentication (#5) isn't wired in yet. In the `dev` profile (default), `DevHeaderCurrentUserProvider` reads the acting user from the `X-Demo-User` header (allowed: `buyer1`, `buyer2`, `approver1`; anything else falls back to `system`). The frontend's sidebar demo user switcher stores the choice in a cookie and sends it on every backend call. Other profiles use `DefaultCurrentUserProvider`, which always returns `system`.
 
 ## Purchase order status flow
-`DRAFT` → `SUBMITTED` → `APPROVED` | `REJECTED`; `REJECTED` → `DRAFT` (reopen). Approve/reject require the acting user to differ from the order's creator (403 otherwise) and only apply from `SUBMITTED` (409 otherwise); every transition uses optimistic locking via `version`.
+`DRAFT` → `SUBMITTED` → `APPROVED` | `REJECTED`; `REJECTED` → `DRAFT` (reopen). Approve/reject require the acting user to differ from the order's creator (403 otherwise) and only apply from `SUBMITTED` (409 otherwise); every transition uses optimistic locking via `version`. Submit stamps `submitted_at` (V16; cleared on reopen, NULL for orders submitted before V16).
 Goods receipts (`POST /api/receiving/receipts`) are accepted only for `APPROVED` or `PARTIALLY_RECEIVED` orders (409 otherwise); cumulative received qty per line may not exceed the ordered qty (422 with line info). After each receipt purchasing's `GoodsReceiptPosted` listener moves the order `APPROVED`/`PARTIALLY_RECEIVED` → `PARTIALLY_RECEIVED`, or → `RECEIVED` once every line is fully received (asynchronous, after commit, no client `version`; it never moves a `RECEIVED` order backwards).
 
 ## Supplier invoice status flow (3-way match)
@@ -49,6 +49,12 @@ Goods receipts (`POST /api/receiving/receipts`) are accepted only for `APPROVED`
 - `edi.X12AcknowledgmentWriter` (002003, same separators as the 850): ISA/GS (`FA`, sender `openscm.edi.sender-id`, receiver = inbound ISA06)/ST*997/AK1 (inbound GS01 + GS06)/AK2 (inbound ST01 + ST02)/AK5/AK9 (code, 1, 1, accepted 1 or 0)/SE/GE/IEA; no AK3/AK4. Control number from `edi_control_number_seq` in ISA13/GS06/ST02/SE02/GE02/IEA02.
 - Stored as `edi_message` OUT/`997`/`GENERATED` with `po_no` of the inbound message and `related_message_id` = inbound id (V15, no FK). Idempotent: an existing 997 is skipped with an INFO log, and the unique `uk_edi_message_related` (only 997 rows set the column) turns a concurrent second insert into a DuplicateKeyException that is swallowed, so the publication completes. Missing inbound messages are skipped.
 - `GET /api/edi/messages/{id}` returns `acknowledgment` (id, controlNumber, AK5 `code`, createdAt) for inbound messages; a 997's `message.relatedMessageId` links back. UI relies on the async listener: the inbound detail shows "No 997 yet" until it exists (refresh), then the 997 section with view/download links; the list filter has type `997`.
+
+## Reporting (supplier performance dashboard)
+- `reporting` module: read-only, owns no tables, publishes no events. Reads only through public query interfaces: `PurchaseOrderQuery.findForReport/countByStatus`, `GoodsReceiptQuery.receiptsForPoNos/asnsForPoNos`, `InvoiceQuery.invoicesForPoNos/countByStatus`, `edi.EdiMessageQuery.countByTypeAndStatusSince`, plus `MasterdataService.findActiveSupplier` for names (collection reads are chunked for Oracle's IN-list limit). Nothing depends on `reporting`.
+- `GET /api/reports/suppliers?from=&to=` (ISO dates, both inclusive; default last 90 days ending today; from > to or > 1096 days -> 400 ProblemDetail `INVALID_DATE_RANGE`, bad date -> 400 `INVALID_PARAMETER`). Cohort = orders with `order_date` in range and status `APPROVED`/`PARTIALLY_RECEIVED`/`RECEIVED`; every metric covers the receipts/invoices/ASNs of those orders whatever their own dates, attributed to the PO's supplier. Per supplier (sorted by code) + `totals`: `poCount`, `poAmounts` per currency (never summed across currencies), `onTimeDeliveryRate` = receipts with `received_date <= requested_delivery_date` / receipts (orders without requested date excluded), `fillRate` = received qty / ordered qty, `invoiceHoldRate` = held invoices (`ON_HOLD`, `REJECTED`, or `APPROVED_FOR_PAYMENT` with release comment) / invoices, `avgApprovalLeadTimeHours` = mean `approved_at - submitted_at` (scale 2), `asnExceptionRate` = expected receipts with >= 1 `EXCEPTION` line / expected receipts. Rates are BigDecimal ratios scale 4 HALF_UP, null when the denominator is 0; numerators/denominators are returned too.
+- `GET /api/reports/summary`: current PO and invoice counts per status (all time) and EDI messages per direction/transaction set/status with `created_at >= now - 30 days` (`ediSince`).
+- Frontend: `/dashboard` is the landing page (`/` and the login button go there): KPI tiles from `totals`, supplier table sorted server-side via `?sort=&dir=` (nulls last), CSS bar chart of on-time rate per supplier (no chart library), summary cards.
 
 ## Demo seed data
 - Dev-only seed: `com.openscm.devseed.DemoDataSeeder` (ApplicationRunner, profiles `dev & demo`, run with `-Dspring-boot.run.profiles=dev,demo`). Creates POs in each status, receipts and two invoices via the REST API (so audit/events/850 happen); idempotent via the `[demo]` remarks marker. Never a Flyway migration; not active in tests (test uses its own H2 db name). Update it when PO/receipt/invoice request shapes change.

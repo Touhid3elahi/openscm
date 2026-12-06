@@ -124,10 +124,11 @@
          WHERE po_id = #{poId}
     </delete>
 
-    <update id="updateStatus">
+    <update id="submit">
         UPDATE purchase_order
-           SET status     = #{status},
-               version    = version + 1,
+           SET status       = 'SUBMITTED',
+               submitted_at = CURRENT_TIMESTAMP,
+               version      = version + 1,
                updated_by = #{updatedBy},
                updated_at = CURRENT_TIMESTAMP
          WHERE id = #{id}
@@ -176,6 +177,7 @@
            SET status           = 'DRAFT',
                approved_by      = NULL,
                approved_at      = NULL,
+               submitted_at     = NULL,
                rejection_reason = NULL,
                version          = version + 1,
                updated_by       = #{updatedBy},
@@ -184,4 +186,21 @@
            AND version = #{version}
            AND status = 'REJECTED'
     </update>
+
+    <select id="findForReport" resultType="com.openscm.purchasing.PurchaseOrderReportRow">
+        SELECT po.po_no, po.supplier_code, po.status, po.currency, po.total_amount,
+               (SELECT COALESCE(SUM(l.quantity), 0) FROM purchase_order_line l WHERE l.po_id = po.id) AS ordered_qty,
+               po.order_date, po.requested_delivery_date, po.submitted_at, po.approved_at
+          FROM purchase_order po
+         WHERE po.order_date &gt;= #{from}
+           AND po.order_date &lt;= #{to}
+         ORDER BY po.supplier_code, po.po_no
+    </select>
+
+    <select id="countByStatus" resultType="com.openscm.purchasing.PurchaseOrderStatusCount">
+        SELECT status, COUNT(*) AS count
+          FROM purchase_order
+         GROUP BY status
+         ORDER BY status
+    </select>
 </mapper>

@@ -16,6 +16,8 @@ import {
   fetchPurchaseOrder,
   fetchPurchaseOrders,
   fetchReceiptProgress,
+  fetchReportSummary,
+  fetchSupplierReport,
   fetchSuppliers,
 } from "../src/lib/api.ts";
 
@@ -600,4 +602,67 @@ test("loads the 997 of an inbound message and the 997 message linked back to it"
   assert.equal(await fetchEdiMessageDetail("20"), null);
   fetchMock.mock.mockImplementation(async () => Response.json({ ...ack, message: { ...ack.message, relatedMessageId: "20" } }));
   assert.equal(await fetchEdiMessageDetail("21"), null);
+});
+
+test("loads the supplier report and summary with the demo user header", async (t) => {
+  const perf = {
+    supplierCode: "SUP001",
+    supplierName: "Kansai Precision Parts Co.",
+    poCount: 3,
+    poAmounts: [{ currency: "JPY", amount: 1500 }, { currency: "USD", amount: 250.5 }],
+    receiptCount: 2,
+    onTimeReceiptCount: 1,
+    onTimeDeliveryRate: 0.5,
+    orderedQty: 40,
+    receivedQty: 15,
+    fillRate: 0.375,
+    invoiceCount: 4,
+    heldInvoiceCount: 3,
+    invoiceHoldRate: 0.75,
+    approvalCount: 2,
+    avgApprovalLeadTimeHours: 15,
+    asnCount: 0,
+    asnExceptionCount: 0,
+    asnExceptionRate: null,
+  };
+  const report = {
+    from: "2026-01-01",
+    to: "2026-01-31",
+    suppliers: [perf],
+    totals: { ...perf, supplierCode: null, supplierName: null },
+  };
+  const summary = {
+    purchaseOrders: [{ status: "APPROVED", count: 3 }],
+    invoices: [{ status: "ON_HOLD", count: 2 }],
+    ediSince: "2026-11-06T10:00:00",
+    ediMessages: [{ direction: "OUT", transactionSet: "850", status: "GENERATED", count: 2 }],
+  };
+  const calls = [];
+  const fetchMock = t.mock.method(globalThis, "fetch", async (url, init) => {
+    calls.push({ url: String(url), user: init?.headers?.["X-Demo-User"] });
+    return Response.json(report);
+  });
+  assert.deepEqual(await fetchSupplierReport({ from: "2026-01-01", to: "2026-01-31" }), report);
+  assert.ok(calls[0].url.endsWith("/api/reports/suppliers?from=2026-01-01&to=2026-01-31"));
+  assert.ok(calls[0].user, "X-Demo-User header is sent");
+
+  await fetchSupplierReport();
+  assert.ok(calls[1].url.endsWith("/api/reports/suppliers"));
+
+  fetchMock.mock.mockImplementation(async (url, init) => {
+    calls.push({ url: String(url), user: init?.headers?.["X-Demo-User"] });
+    return Response.json(summary);
+  });
+  assert.deepEqual(await fetchReportSummary(), summary);
+  assert.ok(calls[2].url.endsWith("/api/reports/summary"));
+  assert.ok(calls[2].user, "X-Demo-User header is sent");
+
+  fetchMock.mock.mockImplementation(async () => new Response("{}", { status: 400 }));
+  assert.equal(await fetchSupplierReport({ from: "2026-02-01", to: "2026-01-01" }), "invalid_range");
+
+  t.mock.method(console, "error", () => {});
+  fetchMock.mock.mockImplementation(async () => Response.json({ ...report, totals: { ...perf, fillRate: "1" } }));
+  assert.equal(await fetchSupplierReport(), null);
+  fetchMock.mock.mockImplementation(async () => new Response("", { status: 500 }));
+  assert.equal(await fetchReportSummary(), null);
 });

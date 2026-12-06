@@ -18,7 +18,7 @@ export default async function LoginPage() {
         <Label htmlFor="password" className="mb-1">{t("password", lang)}</Label>
         <Input id="password" type="password" autoComplete="current-password" disabled className="mb-6" aria-describedby="demo-notice" />
         <Button asChild className="w-full bg-blue-800 text-white hover:bg-blue-900">
-          <Link href="/masterdata/suppliers">{t("demoLogin", lang)}</Link>
+          <Link href="/dashboard">{t("demoLogin", lang)}</Link>
         </Button>
         <p id="demo-notice" className="mt-4 text-center text-xs text-slate-500">{t("demoNotice", lang)}</p>
       </section>

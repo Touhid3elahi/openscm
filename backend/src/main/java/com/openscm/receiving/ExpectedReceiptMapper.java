@@ -54,4 +54,6 @@ interface ExpectedReceiptMapper {
             @Param("id") long id,
             @Param("grNo") String grNo,
             @Param("actor") String actor);
+
+    List<AsnSummary> findAsnSummaries(@Param("poNos") List<String> poNos);
 }

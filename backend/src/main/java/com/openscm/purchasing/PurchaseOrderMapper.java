@@ -73,10 +73,10 @@ interface PurchaseOrderMapper {
 
     void deleteLinesByPoId(@Param("poId") long poId);
 
-    int updateStatus(
+    /** DRAFT -> SUBMITTED, stamps submitted_at (guarded by version and status). */
+    int submit(
             @Param("id") long id,
             @Param("version") int version,
-            @Param("status") PurchaseOrderStatus status,
             @Param("updatedBy") String updatedBy);
 
     int approve(
@@ -99,4 +99,8 @@ interface PurchaseOrderMapper {
             @Param("id") long id,
             @Param("version") int version,
             @Param("updatedBy") String updatedBy);
+
+    List<PurchaseOrderReportRow> findForReport(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    List<PurchaseOrderStatusCount> countByStatus();
 }
