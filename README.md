@@ -12,6 +12,7 @@ Procure-to-Pay + X12 EDI platform: a Spring Boot modular monolith with a Next.js
 - **X12 850 generation**: approving a PO builds an outbound 850 (version 002003) and stores it; the raw text can be downloaded.
 - **X12 856 ASN inbound**: an uploaded ASN is validated (envelope, control numbers, segment count) and becomes an expected receipt that pre-fills the goods receipt form; quantities beyond the remaining order are flagged as line exceptions.
 - **X12 810 invoice inbound**: an uploaded 810 is validated (envelope, TDS total = sum of line amounts at the currency's scale) and becomes a supplier invoice (source EDI) that runs through the normal 3-way match. Duplicate supplier invoice numbers are rejected race-safely, and event handling is idempotent.
+- **X12 997 functional acknowledgment outbound**: every readable inbound 856/810 is answered with a 997 once processing finishes (AK5 `A` accepted, `E` accepted with ASN line exceptions, `R` rejected); exactly one 997 per inbound file, even on event redelivery. The inbound message detail shows it with a download link.
 - **Audit trail**: every domain event is recorded by the audit module.
 - **Bilingual UI**: Japanese and English (ja/en).
 
@@ -55,6 +56,7 @@ Event flow, all handled after commit by `@ApplicationModuleListener`:
 - Invoice matched or held: `InvoiceMatched`, `InvoicePutOnHold`, `InvoiceApprovedForPayment`, `InvoiceRejected` -> audit.
 - Inbound 856 accepted: `AsnReceived` -> receiving creates the expected receipt; `AsnProcessed` / `AsnProcessingFailed` -> edi and audit.
 - Inbound 810 accepted: `InvoiceReceivedViaEdi` -> invoice creates the supplier invoice and runs the 3-way match; `EdiInvoiceProcessed` / `EdiInvoiceFailed` -> edi (message status, invoice link) and audit.
+- On `AsnProcessed` / `AsnProcessingFailed` / `EdiInvoiceProcessed` / `EdiInvoiceFailed` edi also generates the outbound 997 for the inbound file.
 
 ## Procure-to-Pay flow
 
@@ -135,8 +137,8 @@ Placeholders; see [docs/screenshots/README.md](docs/screenshots/README.md) for w
 
 ## Roadmap
 
-- Done: X12 850 outbound, 856 ASN inbound, 810 invoice inbound (in the backend `edi` module)
-- X12 997 functional acknowledgment; split EDI into a separate edi-engine
+- Done: X12 850 outbound, 856 ASN inbound, 810 invoice inbound, 997 functional acknowledgment outbound (in the backend `edi` module)
+- Split EDI into a separate edi-engine
 - Keycloak authentication
 - MCP server and AI agents on AWS Bedrock AgentCore
 
@@ -146,7 +148,7 @@ See also the [project board](https://github.com/users/Touhid3elahi/projects/1).
 
 OpenSCM は購買から支払までの Procure-to-Pay と X12 EDI を扱うプラットフォームです(Spring Boot モジュラーモノリス + Next.js)。
 
-- 発注(承認は作成者以外が実施)、入荷(過入荷防止のロック付き)、3-way マッチ(単価許容差、保留/却下)、X12 850 の自動生成、X12 856 (ASN) / 810 (請求書) の受信、ドメインイベントによる監査ログ、日本語/英語 UI。
+- 発注(承認は作成者以外が実施)、入荷(過入荷防止のロック付き)、3-way マッチ(単価許容差、保留/却下)、X12 850 の自動生成、X12 856 (ASN) / 810 (請求書) の受信と X12 997 (機能確認応答) の自動返信、ドメインイベントによる監査ログ、日本語/英語 UI。
 - 起動: `cd backend && mvn spring-boot:run -Dspring-boot.run.profiles=dev,demo`、`cd frontend && npm run dev`(Docker 不要)。`demo` プロファイルでデモデータが投入されます。
 - デモユーザー: `buyer1` / `buyer2` / `approver1`(サイドバーで切替)。Keycloak 認証は未実装です。
 
