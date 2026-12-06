@@ -4,6 +4,7 @@ import type { DemoUser } from "@/lib/demoUser";
 import { t, type Key, type Lang } from "@/lib/i18n";
 
 const items: { href: string; label: Key; ready: boolean }[] = [
+  { href: "/dashboard", label: "dashboard", ready: true },
   { href: "/masterdata/suppliers", label: "suppliers", ready: true },
   { href: "/masterdata/items", label: "items", ready: true },
   { href: "/masterdata/plants", label: "plants", ready: true },
