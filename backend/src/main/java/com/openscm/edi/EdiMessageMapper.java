@@ -55,6 +55,20 @@ interface EdiMessageMapper {
      */
     int markFailed(@Param("id") long id, @Param("errorText") String errorText);
 
+    /** Outbound 997 row acknowledging {@code relatedMessageId}; unique per inbound message (DuplicateKeyException). */
+    void insertAcknowledgment(
+            @Param("id") long id,
+            @Param("poNo") String poNo,
+            @Param("controlNumber") String controlNumber,
+            @Param("payload") String payload,
+            @Param("relatedMessageId") long relatedMessageId);
+
+    /** Number of 997s stored for the inbound message (0 or 1). */
+    long countAcknowledgments(@Param("relatedMessageId") long relatedMessageId);
+
+    /** The 997 acknowledging the inbound message, with payload. */
+    Optional<EdiMessage> findAcknowledgment(@Param("relatedMessageId") long relatedMessageId);
+
     /** Inbound 856 for the same PO and shipment that was accepted (RECEIVED/PROCESSED). */
     long countAcceptedAsn(@Param("poNo") String poNo, @Param("shipmentId") String shipmentId);
 

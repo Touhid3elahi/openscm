@@ -62,7 +62,7 @@ class EdiInboundApiTests {
     void cleanup() {
         jdbc.execute("DELETE FROM expected_receipt_line");
         jdbc.execute("DELETE FROM expected_receipt");
-        jdbc.execute("DELETE FROM edi_message WHERE direction = 'IN'");
+        jdbc.execute("DELETE FROM edi_message WHERE direction = 'IN' OR transaction_set = '997'");
     }
 
     @Test
@@ -147,7 +147,7 @@ class EdiInboundApiTests {
                 .andExpect(jsonPath("$.errors[0]").value("Unknown purchase order: PO-DOES-NOT-EXIST"));
 
         Map<String, Object> row = jdbc.queryForMap(
-                "SELECT status, direction, error_text FROM edi_message WHERE po_no = 'PO-DOES-NOT-EXIST'");
+                "SELECT status, direction, error_text FROM edi_message WHERE direction = 'IN' AND po_no = 'PO-DOES-NOT-EXIST'");
         assertEquals("FAILED", row.get("STATUS"));
         assertEquals("IN", row.get("DIRECTION"));
         assertEquals("Unknown purchase order: PO-DOES-NOT-EXIST", String.valueOf(row.get("ERROR_TEXT")));
