@@ -72,4 +72,8 @@ interface InvoiceMapper {
             @Param("version") int version,
             @Param("actor") String actor,
             @Param("comment") String comment);
+
+    List<InvoiceSummary> findSummariesByPoNos(@Param("poNos") List<String> poNos);
+
+    List<InvoiceStatusCount> countByStatus();
 }

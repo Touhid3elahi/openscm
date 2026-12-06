@@ -72,4 +72,14 @@
          WHERE g.po_no = #{poNo}
          GROUP BY l.po_line_no
     </select>
+
+    <select id="findReceiptSummaries" resultType="com.openscm.receiving.ReceiptSummary">
+        SELECT g.gr_no, g.po_no, g.received_date, SUM(l.received_qty) AS received_qty
+          FROM goods_receipt g
+          JOIN goods_receipt_line l ON l.gr_id = g.id
+         WHERE g.po_no IN
+        <foreach collection="poNos" item="poNo" open="(" separator="," close=")">#{poNo}</foreach>
+         GROUP BY g.gr_no, g.po_no, g.received_date
+         ORDER BY g.po_no, g.gr_no
+    </select>
 </mapper>
