@@ -36,6 +36,12 @@ class PurchaseOrderQueryService implements PurchaseOrderQuery {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<PurchaseOrderSnapshot> lockForShipment(String poNo) {
+        return mapper.findByPoNoForUpdate(poNo).map(this::toSnapshot);
+    }
+
+    @Override
     public List<PurchaseOrderReportRow> findForReport(LocalDate from, LocalDate to) {
         return mapper.findForReport(from, to);
     }

@@ -5,6 +5,7 @@ import java.net.URI;
 import java.time.LocalDate;
 import java.util.List;
 
+import com.openscm.identity.CurrentUserProvider;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -27,9 +28,18 @@ import org.springframework.web.bind.annotation.RestController;
 class PurchaseOrderController {
 
     private final PurchaseOrderService service;
+    private final CurrentUserProvider currentUserProvider;
 
-    PurchaseOrderController(PurchaseOrderService service) {
+    PurchaseOrderController(PurchaseOrderService service, CurrentUserProvider currentUserProvider) {
         this.service = service;
+        this.currentUserProvider = currentUserProvider;
+    }
+
+    /** Supplier users only read their own orders; every change is reserved to internal users. */
+    private void requireInternalUser() {
+        if (currentUserProvider.currentSupplierCode().isPresent()) {
+            throw new SupplierAccessDeniedException("Supplier users cannot change purchase orders");
+        }
     }
 
     record PurchaseOrderLineRequest(
@@ -76,6 +86,7 @@ class PurchaseOrderController {
 
     @PostMapping
     ResponseEntity<PurchaseOrderDetail> create(@Valid @RequestBody CreatePurchaseOrderRequest request) {
+        requireInternalUser();
         PurchaseOrderDetail created = service.create(toSaveInput(
                 request.supplierCode(),
                 request.plantCode(),
@@ -91,6 +102,7 @@ class PurchaseOrderController {
     ResponseEntity<PurchaseOrderDetail> update(
             @PathVariable String poNo,
             @Valid @RequestBody UpdatePurchaseOrderRequest request) {
+        requireInternalUser();
         return ResponseEntity.of(service.update(
                 poNo,
                 request.version(),
@@ -108,6 +120,7 @@ class PurchaseOrderController {
     ResponseEntity<PurchaseOrderDetail> submit(
             @PathVariable String poNo,
             @Valid @RequestBody SubmitPurchaseOrderRequest request) {
+        requireInternalUser();
         return ResponseEntity.of(service.submit(poNo, request.version()));
     }
 
@@ -115,6 +128,7 @@ class PurchaseOrderController {
     ResponseEntity<PurchaseOrderDetail> approve(
             @PathVariable String poNo,
             @Valid @RequestBody ApprovePurchaseOrderRequest request) {
+        requireInternalUser();
         return ResponseEntity.of(service.approve(poNo, request.version(), request.comment()));
     }
 
@@ -122,6 +136,7 @@ class PurchaseOrderController {
     ResponseEntity<PurchaseOrderDetail> reject(
             @PathVariable String poNo,
             @Valid @RequestBody RejectPurchaseOrderRequest request) {
+        requireInternalUser();
         return ResponseEntity.of(service.reject(poNo, request.version(), request.comment()));
     }
 
@@ -129,6 +144,7 @@ class PurchaseOrderController {
     ResponseEntity<PurchaseOrderDetail> reopen(
             @PathVariable String poNo,
             @Valid @RequestBody ReopenPurchaseOrderRequest request) {
+        requireInternalUser();
         return ResponseEntity.of(service.reopen(poNo, request.version()));
     }
 
@@ -140,12 +156,17 @@ class PurchaseOrderController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate orderDateTo,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return service.list(supplierCode, status, orderDateFrom, orderDateTo, page, size);
+        // A supplier user always sees only its own supplier's orders, whatever filter it sends.
+        String supplierScope = currentUserProvider.currentSupplierCode().orElse(supplierCode);
+        return service.list(supplierScope, status, orderDateFrom, orderDateTo, page, size);
     }
 
     @GetMapping("/{poNo}")
     ResponseEntity<PurchaseOrderDetail> get(@PathVariable String poNo) {
-        return ResponseEntity.of(service.get(poNo));
+        // Another supplier's order is reported as not found, so its existence is not disclosed.
+        return ResponseEntity.of(service.get(poNo).filter(po -> currentUserProvider.currentSupplierCode()
+                .map(code -> code.equals(po.supplierCode()))
+                .orElse(true)));
     }
 
     private static PurchaseOrderService.SaveInput toSaveInput(

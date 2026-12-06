@@ -21,6 +21,12 @@ public interface PurchaseOrderQuery {
      */
     Optional<PurchaseOrderSnapshot> lockForInvoice(String poNo);
 
+    /**
+     * Same pessimistic row lock as {@link #lockForReceipt}, taken by the shipping module while it packs and
+     * confirms supplier shipments so concurrent confirmations cannot over-ship. Requires an active transaction.
+     */
+    Optional<PurchaseOrderSnapshot> lockForShipment(String poNo);
+
     /** Read-only report rows of every order whose order date lies in [from, to] (both inclusive), any status. */
     List<PurchaseOrderReportRow> findForReport(LocalDate from, LocalDate to);
 
