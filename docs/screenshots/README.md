@@ -14,3 +14,7 @@ Use the English UI, a 1440x900 window, and the user named in brackets.
 | `invoice-on-hold.png` | Invoice detail with the price-variance hold reasons | Release / reject controls visible [approver1] |
 | `edi-messages.png` | EDI message list (`/edi/messages`) | Download link for the raw X12 [buyer1] |
 | `language-switch.png` | Any screen in Japanese | Shows the bilingual UI |
+| `shipment-list.png` | Shipment list (`/shipping/shipments`) | The seeded CONFIRMED shipment; supplier portal banner [supplier1] |
+| `shipment-new.png` | New shipment (`/shipping/shipments/new?poNo=...`) | Master pallet with two mixed cartons, left-to-ship column [supplier1] |
+| `shipment-detail.png` | Shipment detail (`/shipping/shipments/{id}`) | Package tree, print counts, print/reissue links, history with LabelReissued [supplier1] |
+| `shipping-label.png` | A 4x6 label PDF (Print label) | Code128 barcode of the package no. [supplier1] |
