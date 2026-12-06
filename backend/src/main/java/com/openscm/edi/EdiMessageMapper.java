@@ -21,7 +21,18 @@ interface EdiMessageMapper {
             @Param("poNo") String poNo,
             @Param("controlNumber") String controlNumber,
             @Param("status") EdiStatus status,
-            @Param("payload") String payload);
+            @Param("payload") String payload,
+            @Param("shipmentId") String shipmentId,
+            @Param("errorText") String errorText);
+
+    /** RECEIVED -> PROCESSED; returns 0 when the message is in any other state. */
+    int markProcessed(@Param("id") long id);
+
+    /** RECEIVED -> FAILED with a reason; returns 0 when the message is in any other state. */
+    int markFailed(@Param("id") long id, @Param("errorText") String errorText);
+
+    /** Inbound 856 for the same PO and shipment that was accepted (RECEIVED/PROCESSED). */
+    long countAcceptedAsn(@Param("poNo") String poNo, @Param("shipmentId") String shipmentId);
 
     Optional<EdiMessage> findById(@Param("id") long id);
 

@@ -11,5 +11,7 @@ public record EdiMessage(
         String controlNumber,
         EdiStatus status,
         String payload,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        String shipmentId,
+        String errorText) {
 }

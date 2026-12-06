@@ -29,6 +29,11 @@ class EdiMessageController {
         return service.list(poNo, type, page, size);
     }
 
+    @GetMapping("/{id}")
+    ResponseEntity<EdiMessageDetail> detail(@PathVariable long id) {
+        return ResponseEntity.of(service.detail(id));
+    }
+
     /** Raw X12 text of one stored message, served as a file download. */
     @GetMapping(value = "/{id}/raw", produces = "text/plain;charset=UTF-8")
     ResponseEntity<String> raw(@PathVariable long id) {
@@ -42,6 +47,8 @@ class EdiMessageController {
     }
 
     private static String fileName(EdiMessage message) {
-        return message.transactionSet() + "-" + message.poNo() + "-" + message.controlNumber() + ".x12";
+        String reference = message.poNo() != null ? message.poNo() : "msg" + message.id();
+        String control = message.controlNumber() != null ? message.controlNumber() : "nocontrol";
+        return message.transactionSet() + "-" + reference + "-" + control + ".x12";
     }
 }

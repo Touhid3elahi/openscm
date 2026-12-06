@@ -4,5 +4,9 @@ package com.openscm.edi;
 public enum EdiStatus {
     GENERATED,
     SENT,
-    FAILED
+    FAILED,
+    /** Inbound file accepted, waiting for downstream processing. */
+    RECEIVED,
+    /** Inbound file fully processed downstream. */
+    PROCESSED
 }

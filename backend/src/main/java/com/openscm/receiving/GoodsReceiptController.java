@@ -27,9 +27,11 @@ import org.springframework.web.bind.annotation.RestController;
 class GoodsReceiptController {
 
     private final GoodsReceiptService service;
+    private final ExpectedReceiptService expectedReceipts;
 
-    GoodsReceiptController(GoodsReceiptService service) {
+    GoodsReceiptController(GoodsReceiptService service, ExpectedReceiptService expectedReceipts) {
         this.service = service;
+        this.expectedReceipts = expectedReceipts;
     }
 
     record GoodsReceiptLineRequest(
@@ -41,7 +43,8 @@ class GoodsReceiptController {
             @NotBlank @Size(max = 30) String poNo,
             @NotNull LocalDate receivedDate,
             @Size(max = 500) String remarks,
-            @NotEmpty @Valid List<GoodsReceiptLineRequest> lines) {
+            @NotEmpty @Valid List<GoodsReceiptLineRequest> lines,
+            Long expectedReceiptId) {
     }
 
     @PostMapping("/receipts")
@@ -52,7 +55,8 @@ class GoodsReceiptController {
                 request.remarks(),
                 request.lines().stream()
                         .map(l -> new GoodsReceiptService.LineInput(l.poLineNo(), l.receivedQty()))
-                        .toList()));
+                        .toList(),
+                request.expectedReceiptId()));
         return ResponseEntity.created(URI.create("/api/receiving/receipts/" + created.grNo())).body(created);
     }
 
@@ -67,6 +71,19 @@ class GoodsReceiptController {
     @GetMapping("/receipts/{grNo}")
     ResponseEntity<GoodsReceiptDetail> get(@PathVariable String grNo) {
         return ResponseEntity.of(service.get(grNo));
+    }
+
+    /** Expected receipts created from inbound ASNs (newest first, at most 50). */
+    @GetMapping("/expected-receipts")
+    List<ExpectedReceiptDetail> expectedReceipts(
+            @RequestParam(required = false) String poNo,
+            @RequestParam(required = false) String status) {
+        return expectedReceipts.list(poNo, status);
+    }
+
+    @GetMapping("/expected-receipts/{id}")
+    ResponseEntity<ExpectedReceiptDetail> expectedReceipt(@PathVariable long id) {
+        return ResponseEntity.of(expectedReceipts.get(id));
     }
 
     @GetMapping("/orders/{poNo}/progress")

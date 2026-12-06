@@ -731,17 +731,20 @@ export async function fetchBillingProgress(poNo: string): Promise<BillingProgres
   }
 }
 
-export type EdiMessageStatus = "GENERATED" | "SENT" | "FAILED";
+export type EdiMessageStatus = "GENERATED" | "SENT" | "FAILED" | "RECEIVED" | "PROCESSED";
 
 /** Stored EDI message without payload (list view). */
 export type EdiMessage = {
   id: number;
-  direction: "OUT";
+  direction: "OUT" | "IN";
   transactionSet: string;
-  poNo: string;
-  controlNumber: string;
+  /** Null for an inbound file whose PO number could not be read. */
+  poNo: string | null;
+  controlNumber: string | null;
   status: EdiMessageStatus;
   createdAt: string;
+  shipmentId: string | null;
+  errorText: string | null;
 };
 
 export type EdiMessagePage = {
@@ -753,18 +756,21 @@ export type EdiMessagePage = {
 };
 
 function isEdiMessageStatus(value: unknown): value is EdiMessageStatus {
-  return value === "GENERATED" || value === "SENT" || value === "FAILED";
+  return value === "GENERATED" || value === "SENT" || value === "FAILED"
+    || value === "RECEIVED" || value === "PROCESSED";
 }
 
 function isEdiMessage(value: unknown): value is EdiMessage {
   return typeof value === "object" && value !== null
     && "id" in value && typeof value.id === "number"
-    && "direction" in value && value.direction === "OUT"
+    && "direction" in value && (value.direction === "OUT" || value.direction === "IN")
     && "transactionSet" in value && typeof value.transactionSet === "string"
-    && "poNo" in value && typeof value.poNo === "string"
-    && "controlNumber" in value && typeof value.controlNumber === "string"
+    && "poNo" in value && (value.poNo === null || typeof value.poNo === "string")
+    && "controlNumber" in value && (value.controlNumber === null || typeof value.controlNumber === "string")
     && "status" in value && isEdiMessageStatus(value.status)
-    && "createdAt" in value && typeof value.createdAt === "string";
+    && "createdAt" in value && typeof value.createdAt === "string"
+    && "shipmentId" in value && (value.shipmentId === null || typeof value.shipmentId === "string")
+    && "errorText" in value && (value.errorText === null || typeof value.errorText === "string");
 }
 
 function isEdiMessagePage(value: unknown): value is EdiMessagePage {
@@ -826,3 +832,175 @@ export async function fetchEdiMessageRaw(
   }
 }
 
+
+export type ParsedAsnLine = {
+  position: number;
+  poLineNo: number | null;
+  itemCode: string | null;
+  shippedQty: number;
+};
+
+/** Parsed view of an inbound 856 (header fields are best effort when the file has errors). */
+export type ParsedAsn = {
+  shipmentId: string | null;
+  shipDate: string | null;
+  poNo: string | null;
+  lines: ParsedAsnLine[];
+};
+
+export type EdiMessageDetail = {
+  message: EdiMessage;
+  errors: string[];
+  parsed: ParsedAsn | null;
+};
+
+function isParsedAsnLine(value: unknown): value is ParsedAsnLine {
+  return typeof value === "object" && value !== null
+    && "position" in value && typeof value.position === "number"
+    && "poLineNo" in value && (value.poLineNo === null || typeof value.poLineNo === "number")
+    && "itemCode" in value && (value.itemCode === null || typeof value.itemCode === "string")
+    && "shippedQty" in value && typeof value.shippedQty === "number";
+}
+
+function isParsedAsn(value: unknown): value is ParsedAsn {
+  return typeof value === "object" && value !== null
+    && "shipmentId" in value && (value.shipmentId === null || typeof value.shipmentId === "string")
+    && "shipDate" in value && (value.shipDate === null || typeof value.shipDate === "string")
+    && "poNo" in value && (value.poNo === null || typeof value.poNo === "string")
+    && "lines" in value && Array.isArray(value.lines) && value.lines.every(isParsedAsnLine);
+}
+
+function isEdiMessageDetail(value: unknown): value is EdiMessageDetail {
+  return typeof value === "object" && value !== null
+    && "message" in value && isEdiMessage(value.message)
+    && "errors" in value && Array.isArray(value.errors) && value.errors.every((e) => typeof e === "string")
+    && "parsed" in value && (value.parsed === null || isParsedAsn(value.parsed));
+}
+
+/** One EDI message with errors and parsed view; "not_found" for 404, null on backend failure. */
+export async function fetchEdiMessageDetail(id: string): Promise<EdiMessageDetail | "not_found" | null> {
+  try {
+    const res = await fetch(`${backend}/api/edi/messages/${encodeURIComponent(id)}`, {
+      headers: { "X-Demo-User": await getDemoUser() },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.status === 404) return "not_found";
+    if (!res.ok) throw new Error(`EDI API returned HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    if (!isEdiMessageDetail(data)) {
+      throw new Error("EDI API returned an invalid message detail response");
+    }
+    return data;
+  } catch (error) {
+    console.error("Unable to load EDI message detail.", error);
+    return null;
+  }
+}
+
+export type ExpectedReceiptStatus = "EXPECTED" | "CONFIRMED";
+export type ExpectedLineStatus = "OK" | "EXCEPTION";
+
+export type ExpectedReceiptLine = {
+  id: number;
+  expectedReceiptId: number;
+  asnLineNo: number;
+  poLineNo: number | null;
+  itemCode: string | null;
+  shippedQty: number;
+  status: ExpectedLineStatus;
+  exceptionCode: string | null;
+  exceptionDetail: string | null;
+};
+
+/** Expected receipt created (asynchronously) from an inbound ASN; pre-fills the goods receipt form. */
+export type ExpectedReceipt = {
+  id: number;
+  poNo: string;
+  shipmentId: string;
+  shipDate: string | null;
+  ediMessageId: number;
+  status: ExpectedReceiptStatus;
+  grNo: string | null;
+  confirmedBy: string | null;
+  confirmedAt: string | null;
+  createdAt: string;
+  version: number;
+  lines: ExpectedReceiptLine[];
+};
+
+function isExpectedReceiptLine(value: unknown): value is ExpectedReceiptLine {
+  return typeof value === "object" && value !== null
+    && "id" in value && typeof value.id === "number"
+    && "expectedReceiptId" in value && typeof value.expectedReceiptId === "number"
+    && "asnLineNo" in value && typeof value.asnLineNo === "number"
+    && "poLineNo" in value && (value.poLineNo === null || typeof value.poLineNo === "number")
+    && "itemCode" in value && (value.itemCode === null || typeof value.itemCode === "string")
+    && "shippedQty" in value && typeof value.shippedQty === "number"
+    && "status" in value && (value.status === "OK" || value.status === "EXCEPTION")
+    && "exceptionCode" in value && (value.exceptionCode === null || typeof value.exceptionCode === "string")
+    && "exceptionDetail" in value && (value.exceptionDetail === null || typeof value.exceptionDetail === "string");
+}
+
+function isExpectedReceipt(value: unknown): value is ExpectedReceipt {
+  return typeof value === "object" && value !== null
+    && "id" in value && typeof value.id === "number"
+    && "poNo" in value && typeof value.poNo === "string"
+    && "shipmentId" in value && typeof value.shipmentId === "string"
+    && "shipDate" in value && (value.shipDate === null || typeof value.shipDate === "string")
+    && "ediMessageId" in value && typeof value.ediMessageId === "number"
+    && "status" in value && (value.status === "EXPECTED" || value.status === "CONFIRMED")
+    && "grNo" in value && (value.grNo === null || typeof value.grNo === "string")
+    && "createdAt" in value && typeof value.createdAt === "string"
+    && "version" in value && typeof value.version === "number"
+    && "lines" in value && Array.isArray(value.lines) && value.lines.every(isExpectedReceiptLine);
+}
+
+export async function fetchExpectedReceipts(params: {
+  poNo?: string;
+  status?: ExpectedReceiptStatus;
+} = {}): Promise<ExpectedReceipt[] | null> {
+  try {
+    const qs = new URLSearchParams();
+    if (params.poNo?.trim()) qs.set("poNo", params.poNo.trim());
+    if (params.status) qs.set("status", params.status);
+    const query = qs.toString();
+    const url = query
+      ? `${backend}/api/receiving/expected-receipts?${query}`
+      : `${backend}/api/receiving/expected-receipts`;
+    const res = await fetch(url, {
+      headers: { "X-Demo-User": await getDemoUser() },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error(`Receiving API returned HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    if (!Array.isArray(data) || !data.every(isExpectedReceipt)) {
+      throw new Error("Receiving API returned an invalid expected receipts response");
+    }
+    return data;
+  } catch (error) {
+    console.error("Unable to load expected receipts.", error);
+    return null;
+  }
+}
+
+export async function fetchExpectedReceipt(id: string): Promise<ExpectedReceipt | "not_found" | null> {
+  try {
+    const res = await fetch(`${backend}/api/receiving/expected-receipts/${encodeURIComponent(id)}`, {
+      headers: { "X-Demo-User": await getDemoUser() },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.status === 404) return "not_found";
+    if (!res.ok) throw new Error(`Receiving API returned HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    if (!isExpectedReceipt(data)) {
+      throw new Error("Receiving API returned an invalid expected receipt response");
+    }
+    return data;
+  } catch (error) {
+    console.error("Unable to load expected receipt.", error);
+    return null;
+  }
+}

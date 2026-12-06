@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 class EdiMessageService {
 
     static final String TRANSACTION_SET_850 = "850";
+    static final String TRANSACTION_SET_856 = "856";
     private static final String DEFAULT_UNIT = "EA";
     private static final int MAX_PAGE_SIZE = 100;
 
@@ -61,7 +62,9 @@ class EdiMessageService {
                 poNo,
                 X12PurchaseOrderWriter.controlNumber(control),
                 EdiStatus.GENERATED,
-                payload);
+                payload,
+                null,
+                null);
     }
 
     EdiMessagePage list(String poNo, String transactionSet, int page, int size) {
@@ -75,6 +78,28 @@ class EdiMessageService {
 
     Optional<EdiMessage> find(long id) {
         return mapper.findById(id);
+    }
+
+    /** One message with its errors and, for an inbound 856, the parsed view of the stored file. */
+    Optional<EdiMessageDetail> detail(long id) {
+        return mapper.findById(id).map(m -> {
+            EdiMessageDetail.ParsedAsn parsed = null;
+            if (m.direction() == EdiDirection.IN && TRANSACTION_SET_856.equals(m.transactionSet())) {
+                X12AsnReader.Asn asn = new X12AsnReader().read(m.payload()).asn();
+                parsed = new EdiMessageDetail.ParsedAsn(
+                        asn.shipmentId(),
+                        asn.shipDate(),
+                        asn.poNo(),
+                        asn.lines().stream()
+                                .map(l -> new EdiMessageDetail.ParsedLine(
+                                        l.position(), l.poLineNo(), l.itemCode(), l.shippedQty()))
+                                .toList());
+            }
+            List<String> errors = m.errorText() == null || m.errorText().isBlank()
+                    ? List.of()
+                    : List.of(m.errorText().split("\\R"));
+            return new EdiMessageDetail(m, errors, parsed);
+        });
     }
 
     private X12PurchaseOrderWriter.Order toOrder(PurchaseOrderSnapshot po) {

@@ -3,10 +3,10 @@
 Procure-to-Pay + supply-chain EDI platform. Portfolio project, public repo.
 
 ## Stack
-- backend/: Java 21, Spring Boot 3.5, Spring Modulith 1.4 (modular monolith), MyBatis (SQL in resources/mapper/**/*.xml), Flyway (latest migration: V12)
+- backend/: Java 21, Spring Boot 3.5, Spring Modulith 1.4 (modular monolith), MyBatis (SQL in resources/mapper/**/*.xml), Flyway (latest migration: V13)
 - DB: Oracle is primary. Dev/test uses H2 in Oracle mode. Postgres support is paused (see ADR-002). Add new migrations ONLY under `db/migration/oracle`. Do not add `databaseId="postgres"` SQL for new features.
 - frontend/: Next.js 16 (App Router, server components), TypeScript, Tailwind, shadcn/radix. Bilingual ja/en via src/lib/i18n.ts. Read frontend/AGENTS.md before frontend work.
-- edi-engine/: not started yet (X12 850/856/810). EDI spec PDFs are in repo root — read only the pages you need.
+- edi-engine/: not started yet (X12 850/856/810; 850 out and 856 in live in the backend `edi` module). EDI spec PDFs are in repo root — read only the pages you need.
 - No Docker on the dev PC. Don't add steps that need it to run tests.
 
 ## Modules (backend/src/main/java/com/openscm)
@@ -31,6 +31,12 @@ Goods receipts (`POST /api/receiving/receipts`) are accepted only for `APPROVED`
 
 ## EDI 850 (outbound purchase order)
 - `edi` module: on `PurchaseOrderApproved` (after commit) builds one X12 850 (002003) via purchasing's `PurchaseOrderQuery` and stores it in `edi_message` (status `GENERATED`). The control number comes from `edi_control_number_seq` and is the same value in ISA13/GS06/ST02/SE02/GE02/IEA02. Endpoints: `GET /api/edi/messages?poNo=&type=&page=&size=`, `GET /api/edi/messages/{id}/raw` (text/plain download). Sender/receiver IDs and buyer name are under `openscm.edi.*` (application.yml).
+
+## EDI 856 (inbound ASN -> expected receipt)
+- `POST /api/edi/inbound` takes the X12 856 (002003) as a `text/plain` body or multipart part `file` (max 1 MB). `edi.X12AsnReader` (pure Java, collects every error) checks the ISA/GS/ST/SE/GE/IEA envelope (control numbers, SE01 segment count, GS08 = 002003), BSN/DTM/HL (S, O, I)/PRF/LIN (BP)/SN1/CTT; one PO and at most 25 item lines per file (keeps the `AsnReceived` event inside `event_publication.serialized_event` VARCHAR2(4000)). PO line = SN101 (else LIN01), item = LIN `BP`.
+- Every upload is stored in `edi_message` (direction `IN`, set `856`; `po_no`/`control_number` are nullable for unreadable files; `shipment_id`, `error_text`). Status `RECEIVED` -> `PROCESSED` | `FAILED` (guarded `WHERE status = 'RECEIVED'`). Malformed file or unknown PO: 422 ProblemDetail `EDI_INVALID` with `errors[]` and `messageId`; PO not APPROVED/PARTIALLY_RECEIVED or same shipment id already accepted for the PO: 409 `EDI_CONFLICT`; accepted: 202. The PO row is locked via `PurchaseOrderQuery.lockForReceipt` during intake. `GET /api/edi/messages/{id}` returns errors plus a parsed view.
+- Events (`events` module): `AsnReceived` (edi publishes), `AsnProcessed` + `AsnProcessingFailed` (receiving publishes; edi also publishes the latter for rejected files); edi listens to both to set PROCESSED/FAILED; audit records all three with entity_type `EDI_MESSAGE`, entity key = edi message id.
+- receiving: `AsnReceivedListener` (async, after commit) creates an `expected_receipt` (`EXPECTED` -> `CONFIRMED`) with lines `OK` or `EXCEPTION` (`QTY_EXCEEDS_REMAINING` = shipped > ordered - received - other open ASNs, `UNKNOWN_LINE`, `ITEM_MISMATCH`, `AMBIGUOUS_ITEM`); exceptions never fail the file. `GET /api/receiving/expected-receipts?poNo=&status=` and `/{id}` feed the GR form; `POST /api/receiving/receipts` accepts optional `expectedReceiptId` and confirms it in the same transaction (guarded UPDATE; already confirmed -> 409 `EXPECTED_RECEIPT_STATE`). UI relies on the async listener: the message shows `RECEIVED` until the expected receipt exists (refresh).
 
 ## Demo seed data
 - Dev-only seed: `com.openscm.devseed.DemoDataSeeder` (ApplicationRunner, profiles `dev & demo`, run with `-Dspring-boot.run.profiles=dev,demo`). Creates POs in each status, receipts and two invoices via the REST API (so audit/events/850 happen); idempotent via the `[demo]` remarks marker. Never a Flyway migration; not active in tests (test uses its own H2 db name). Update it when PO/receipt/invoice request shapes change.
