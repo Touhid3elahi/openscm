@@ -1,7 +1,9 @@
 package com.openscm.purchasing;
 
 import static org.hamcrest.Matchers.comparesEqualTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -285,6 +287,11 @@ class PurchaseOrderApiTests {
 
     @Test
     void filtersPurchaseOrdersBySupplierStatusAndDateRange() throws Exception {
+        // Other (non-transactional) test classes may leave committed orders behind, so compare against a baseline.
+        long supplierBefore = total("supplierCode", "SUP001");
+        long submittedBefore = total("status", "SUBMITTED");
+        long rangeBefore = total("orderDateFrom", "2026-11-15", "orderDateTo", "2026-11-25");
+
         String po1 = createPo("SUP001", "PLT001", "2026-11-10");
         String po2 = createPo("SUP002", "PLT001", "2026-11-20");
         mockMvc.perform(post("/api/purchasing/orders/" + po2 + "/submit")
@@ -294,22 +301,36 @@ class PurchaseOrderApiTests {
                                 """))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/purchasing/orders").param("supplierCode", "SUP001"))
+        mockMvc.perform(get("/api/purchasing/orders").param("supplierCode", "SUP001").param("size", "200"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(1))
-                .andExpect(jsonPath("$.content[0].poNo").value(po1));
+                .andExpect(jsonPath("$.totalElements").value(supplierBefore + 1))
+                .andExpect(jsonPath("$.content[*].poNo", hasItem(po1)))
+                .andExpect(jsonPath("$.content[*].poNo", not(hasItem(po2))));
 
-        mockMvc.perform(get("/api/purchasing/orders").param("status", "SUBMITTED"))
+        mockMvc.perform(get("/api/purchasing/orders").param("status", "SUBMITTED").param("size", "200"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(1))
-                .andExpect(jsonPath("$.content[0].poNo").value(po2));
+                .andExpect(jsonPath("$.totalElements").value(submittedBefore + 1))
+                .andExpect(jsonPath("$.content[*].poNo", hasItem(po2)))
+                .andExpect(jsonPath("$.content[*].poNo", not(hasItem(po1))));
 
         mockMvc.perform(get("/api/purchasing/orders")
                         .param("orderDateFrom", "2026-11-15")
-                        .param("orderDateTo", "2026-11-25"))
+                        .param("orderDateTo", "2026-11-25")
+                        .param("size", "200"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(1))
-                .andExpect(jsonPath("$.content[0].poNo").value(po2));
+                .andExpect(jsonPath("$.totalElements").value(rangeBefore + 1))
+                .andExpect(jsonPath("$.content[*].poNo", hasItem(po2)))
+                .andExpect(jsonPath("$.content[*].poNo", not(hasItem(po1))));
+    }
+
+    private long total(String... params) throws Exception {
+        var request = get("/api/purchasing/orders");
+        for (int i = 0; i < params.length; i += 2) {
+            request.param(params[i], params[i + 1]);
+        }
+        String json = mockMvc.perform(request).andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsString();
+        return objectMapper.readTree(json).get("totalElements").asLong();
     }
 
     private String createPo(String supplierCode, String plantCode, String orderDate) throws Exception {
