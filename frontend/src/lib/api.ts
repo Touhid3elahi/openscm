@@ -757,6 +757,8 @@ export type EdiMessage = {
   supplierCode: string | null;
   /** Inbound 810 only: the supplier invoice created from it (set once the invoice listener has run). */
   invoiceId: number | null;
+  /** Outbound 997 only: the inbound message it acknowledges. */
+  relatedMessageId: number | null;
 };
 
 export type EdiMessagePage = {
@@ -785,7 +787,9 @@ function isEdiMessage(value: unknown): value is EdiMessage {
     && "errorText" in value && (value.errorText === null || typeof value.errorText === "string")
     && "invoiceNo" in value && (value.invoiceNo === null || typeof value.invoiceNo === "string")
     && "supplierCode" in value && (value.supplierCode === null || typeof value.supplierCode === "string")
-    && "invoiceId" in value && (value.invoiceId === null || typeof value.invoiceId === "number");
+    && "invoiceId" in value && (value.invoiceId === null || typeof value.invoiceId === "number")
+    && "relatedMessageId" in value
+    && (value.relatedMessageId === null || typeof value.relatedMessageId === "number");
 }
 
 function isEdiMessagePage(value: unknown): value is EdiMessagePage {
@@ -890,7 +894,27 @@ export type EdiMessageDetail = {
   parsed: ParsedAsn | null;
   /** Inbound 810 only. */
   parsedInvoice: ParsedInvoice | null;
+  /** Inbound only: the outbound 997 once the edi listener generated it (null before that or for unreadable files). */
+  acknowledgment: EdiAcknowledgment | null;
 };
+
+/** AK5 code of a 997: A accepted, E accepted with errors, R rejected. */
+export type AckCode = "A" | "E" | "R";
+
+export type EdiAcknowledgment = {
+  id: number;
+  controlNumber: string;
+  code: AckCode | null;
+  createdAt: string;
+};
+
+function isEdiAcknowledgment(value: unknown): value is EdiAcknowledgment {
+  return typeof value === "object" && value !== null
+    && "id" in value && typeof value.id === "number"
+    && "controlNumber" in value && typeof value.controlNumber === "string"
+    && "code" in value && (value.code === null || value.code === "A" || value.code === "E" || value.code === "R")
+    && "createdAt" in value && typeof value.createdAt === "string";
+}
 
 function isParsedAsnLine(value: unknown): value is ParsedAsnLine {
   return typeof value === "object" && value !== null
@@ -938,7 +962,8 @@ function isEdiMessageDetail(value: unknown): value is EdiMessageDetail {
     && "message" in value && isEdiMessage(value.message)
     && "errors" in value && Array.isArray(value.errors) && value.errors.every((e) => typeof e === "string")
     && "parsed" in value && (value.parsed === null || isParsedAsn(value.parsed))
-    && "parsedInvoice" in value && (value.parsedInvoice === null || isParsedInvoice(value.parsedInvoice));
+    && "parsedInvoice" in value && (value.parsedInvoice === null || isParsedInvoice(value.parsedInvoice))
+    && "acknowledgment" in value && (value.acknowledgment === null || isEdiAcknowledgment(value.acknowledgment));
 }
 
 /** One EDI message with errors and parsed view; "not_found" for 404, null on backend failure. */

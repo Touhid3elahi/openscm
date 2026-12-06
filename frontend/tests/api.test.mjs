@@ -350,6 +350,7 @@ test("loads EDI messages with filters and raw X12 text", async (t) => {
     invoiceNo: null,
     supplierCode: null,
     invoiceId: null,
+    relatedMessageId: null,
   };
   const page = { content: [message], page: 0, size: 20, totalElements: 1, totalPages: 1 };
   const urls = [];
@@ -391,6 +392,7 @@ test("loads inbound 856 message detail and expected receipts", async (t) => {
     invoiceNo: null,
     supplierCode: null,
     invoiceId: null,
+    relatedMessageId: null,
   };
   const detail = {
     message,
@@ -402,6 +404,7 @@ test("loads inbound 856 message detail and expected receipts", async (t) => {
       lines: [{ position: 1, poLineNo: 1, itemCode: "ITM001", shippedQty: 10 }],
     },
     parsedInvoice: null,
+    acknowledgment: null,
   };
   const urls = [];
   const fetchMock = t.mock.method(globalThis, "fetch", async (url) => {
@@ -485,6 +488,7 @@ test("loads inbound 810 message detail with parsed invoice and the EDI invoice s
       invoiceNo: "INV-0001",
       supplierCode: "SUP001",
       invoiceId: 7,
+      relatedMessageId: null,
     },
     errors: [],
     parsed: null,
@@ -497,6 +501,7 @@ test("loads inbound 810 message detail with parsed invoice and the EDI invoice s
       totalAmount: 1400,
       lines: [{ position: 1, poLineNo: 1, quantity: 10, unitOfMeasure: "PC", unitPrice: 100, buyerPart: "ITM001" }],
     },
+    acknowledgment: { id: 13, controlNumber: "000000030", code: "A", createdAt: "2026-11-25T09:30:02" },
   };
   const fetchMock = t.mock.method(globalThis, "fetch", async () => Response.json(detail));
   assert.deepEqual(await fetchEdiMessageDetail("12"), detail);
@@ -536,4 +541,63 @@ test("loads inbound 810 message detail with parsed invoice and the EDI invoice s
   assert.deepEqual(await fetchInvoice("7"), invoice);
   fetchMock.mock.mockImplementation(async () => Response.json({ ...invoice, source: "FAX" }));
   assert.equal(await fetchInvoice("7"), null);
+});
+
+test("loads the 997 of an inbound message and the 997 message linked back to it", async (t) => {
+  const inbound = {
+    message: {
+      id: 20,
+      direction: "IN",
+      transactionSet: "856",
+      poNo: "PO-2026-000002",
+      controlNumber: "000000007",
+      status: "PROCESSED",
+      createdAt: "2026-12-01T10:00:00",
+      shipmentId: "SHIP-0002",
+      errorText: null,
+      invoiceNo: null,
+      supplierCode: null,
+      invoiceId: null,
+      relatedMessageId: null,
+    },
+    errors: [],
+    parsed: { shipmentId: "SHIP-0002", shipDate: "2026-12-01", poNo: "PO-2026-000002", lines: [] },
+    parsedInvoice: null,
+    acknowledgment: { id: 21, controlNumber: "000000042", code: "E", createdAt: "2026-12-01T10:00:01" },
+  };
+  const ack = {
+    message: {
+      ...inbound.message,
+      id: 21,
+      direction: "OUT",
+      transactionSet: "997",
+      controlNumber: "000000042",
+      status: "GENERATED",
+      shipmentId: null,
+      relatedMessageId: 20,
+    },
+    errors: [],
+    parsed: null,
+    parsedInvoice: null,
+    acknowledgment: null,
+  };
+  const headers = [];
+  const fetchMock = t.mock.method(globalThis, "fetch", async (_url, init) => {
+    headers.push(init?.headers?.["X-Demo-User"]);
+    return Response.json(inbound);
+  });
+  assert.deepEqual(await fetchEdiMessageDetail("20"), inbound);
+  assert.ok(headers[0], "X-Demo-User header is sent");
+
+  fetchMock.mock.mockImplementation(async () => Response.json(ack));
+  assert.deepEqual(await fetchEdiMessageDetail("21"), ack);
+
+  t.mock.method(console, "error", () => {});
+  fetchMock.mock.mockImplementation(async () => Response.json({
+    ...inbound,
+    acknowledgment: { ...inbound.acknowledgment, code: "X" },
+  }));
+  assert.equal(await fetchEdiMessageDetail("20"), null);
+  fetchMock.mock.mockImplementation(async () => Response.json({ ...ack, message: { ...ack.message, relatedMessageId: "20" } }));
+  assert.equal(await fetchEdiMessageDetail("21"), null);
 });
