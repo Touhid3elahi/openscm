@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 /**
- * Seeds demo purchase orders, goods receipts and invoices when the app runs with the {@code dev} and
+ * Seeds demo purchase orders, a confirmed supplier shipment, goods receipts and invoices when the app runs with the {@code dev} and
  * {@code demo} profiles (e.g. {@code mvn spring-boot:run -Dspring-boot.run.profiles=dev,demo}). Suppliers,
  * items and plants already come from the Flyway migrations. Everything goes through the REST API with the
  * {@code X-Demo-User} header so audit entries, domain events and X12 850 generation happen as usual.
@@ -83,6 +83,8 @@ public class DemoDataSeeder implements ApplicationRunner {
         // 3. APPROVED (850 generated, nothing received yet)
         String approved = createApproved("SUP001", "PLT002", "Approved, awaiting delivery", "buyer1",
                 line("ITM001", 1000, "12.50"), line("ITM004", 50, "2300.00"));
+        // ... with a CONFIRMED supplier shipment (portal): a master pallet holding two mixed cartons
+        String shipmentNo = shipWithMasterPallet(approved);
 
         // 4. PARTIALLY_RECEIVED, with an ON_HOLD invoice (price 10% above the PO)
         String partial = createApproved("SUP002", "PLT001", "Partially received, invoice on hold", "buyer2",
@@ -98,8 +100,8 @@ public class DemoDataSeeder implements ApplicationRunner {
         awaitStatus(received, "RECEIVED");
         createInvoice("INV-DEMO-002", "SUP003", received, "buyer2", Map.of(1, 600), Map.of(1, "95.00"), "JPY");
 
-        log.info("Seeded POs: {} (submitted), {} (approved), {} (partial), {} (received)",
-                submitted, approved, partial, received);
+        log.info("Seeded POs: {} (submitted), {} (approved, shipment {}), {} (partial), {} (received)",
+                submitted, approved, shipmentNo, partial, received);
     }
 
     // ---- scenario helpers ----
@@ -170,6 +172,26 @@ public class DemoDataSeeder implements ApplicationRunner {
                 "invoiceDate", LocalDate.now().toString(),
                 "currency", currency,
                 "lines", lines));
+    }
+
+    /** supplier1 (SUP001) packs two MIXED cartons on one MASTER pallet and confirms the shipment. */
+    private String shipWithMasterPallet(String poNo) {
+        List<Map<String, Object>> carton = List.of(
+                Map.of("poLineNo", 1, "qty", 100),
+                Map.of("poLineNo", 2, "qty", 5));
+        JsonNode shipment = post("/api/shipping/shipments", "supplier1", Map.of(
+                "poNo", poNo,
+                "shipDate", LocalDate.now().toString(),
+                "eta", LocalDate.now().plusDays(2).toString(),
+                "carrier", "Yamato Transport",
+                "trackingNo", "DEMO-TRK-0001",
+                "packages", List.of(
+                        Map.of("type", "MASTER"),
+                        Map.of("type", "MIXED", "parentIndex", 0, "lines", carton),
+                        Map.of("type", "MIXED", "parentIndex", 0, "lines", carton))));
+        post("/api/shipping/shipments/" + shipment.get("id").asLong() + "/confirm", "supplier1",
+                Map.of("version", shipment.get("version").asInt()));
+        return shipment.get("shipmentNo").asText();
     }
 
     /** The PO status after a goods receipt is updated by an async after-commit listener. */
