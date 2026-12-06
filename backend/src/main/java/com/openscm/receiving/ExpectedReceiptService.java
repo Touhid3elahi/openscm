@@ -13,6 +13,8 @@ import com.openscm.events.AsnReceived;
 import com.openscm.purchasing.PurchaseOrderQuery;
 import com.openscm.purchasing.PurchaseOrderSnapshot;
 import com.openscm.purchasing.PurchaseOrderStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 class ExpectedReceiptService {
+
+    private static final Logger log = LoggerFactory.getLogger(ExpectedReceiptService.class);
 
     static final String STATUS_OK = "OK";
     static final String STATUS_EXCEPTION = "EXCEPTION";
@@ -46,14 +50,23 @@ class ExpectedReceiptService {
         this.eventPublisher = eventPublisher;
     }
 
+    /**
+     * Idempotent: a republished publication (e.g. after a restart between commit and completion) or a second
+     * delivery of the same event finds the existing expected receipt and returns without error, so the
+     * publication completes instead of failing on the unique constraints forever.
+     */
     void createFromAsn(AsnReceived event) {
-        if (mapper.countByEdiMessageId(event.messageId()) > 0) {
-            return; // replayed publication: already processed
-        }
-        // Same row lock as goods receipts, so quantities cannot change between the check and the insert.
+        // Same row lock as goods receipts, so quantities cannot change between the check and the insert, and
+        // concurrent deliveries of the same event are serialized before the existence check.
         PurchaseOrderSnapshot po = purchaseOrders.lockForReceipt(event.poNo()).orElse(null);
         if (po == null) {
             fail(event, "Unknown purchase order: " + event.poNo());
+            return;
+        }
+        // Checked before the status: a replay after the goods were received must not report a failure.
+        if (mapper.countExisting(event.messageId(), event.poNo(), event.shipmentId()) > 0) {
+            log.info("Expected receipt already exists for EDI message {} (PO {}, shipment {}); skipping replayed ASN",
+                    event.messageId(), event.poNo(), event.shipmentId());
             return;
         }
         if (po.status() != PurchaseOrderStatus.APPROVED && po.status() != PurchaseOrderStatus.PARTIALLY_RECEIVED) {

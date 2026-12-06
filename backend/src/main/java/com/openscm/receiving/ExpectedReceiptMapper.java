@@ -33,7 +33,11 @@ interface ExpectedReceiptMapper {
 
     Optional<ExpectedReceipt> findById(@Param("id") long id);
 
-    long countByEdiMessageId(@Param("ediMessageId") long ediMessageId);
+    /** Expected receipts already created for this EDI message or for the same PO + shipment (replay / duplicate). */
+    long countExisting(
+            @Param("ediMessageId") long ediMessageId,
+            @Param("poNo") String poNo,
+            @Param("shipmentId") String shipmentId);
 
     List<ExpectedReceipt> findAll(
             @Param("poNo") String poNo,

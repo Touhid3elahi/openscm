@@ -31,8 +31,10 @@
         SELECT <include refid="headerColumns"/> FROM expected_receipt WHERE id = #{id}
     </select>
 
-    <select id="countByEdiMessageId" resultType="long">
-        SELECT COUNT(*) FROM expected_receipt WHERE edi_message_id = #{ediMessageId}
+    <select id="countExisting" resultType="long">
+        SELECT COUNT(*) FROM expected_receipt
+         WHERE edi_message_id = #{ediMessageId}
+            OR (po_no = #{poNo} AND shipment_id = #{shipmentId})
     </select>
 
     <select id="findAll" resultType="com.openscm.receiving.ExpectedReceipt">
