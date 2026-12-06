@@ -2,31 +2,144 @@
 
 [![CI](https://github.com/Touhid3elahi/openscm/actions/workflows/ci.yml/badge.svg)](https://github.com/Touhid3elahi/openscm/actions/workflows/ci.yml)
 
-Procure-to-Pay + Supply Chain EDI platform (portfolio project).
+Procure-to-Pay + X12 EDI platform: a Spring Boot modular monolith with a Next.js portal. A portfolio project; all data is dummy data.
 
-Buyer and suppliers run the full cycle in one place — Forecast → PO → ASN/Label → Goods Receipt → Invoice → 3-way Match → Payment — via a web portal or X12 EDI over SFTP.
+## Features
 
-## Tech stack
-Java 21 · Spring Boot 3 · Next.js + TypeScript · PostgreSQL · Redis · Kafka · Keycloak · S3/MinIO · Docker · AWS · GitHub Actions
+- **Purchase orders with approval**: DRAFT, SUBMITTED, APPROVED or REJECTED (reopenable). The approver must differ from the creator (separation of duties); every transition uses optimistic locking.
+- **Goods receipt**: partial and full receipts against approved orders. The order row is locked while posting, so cumulative received quantity can never exceed the ordered quantity.
+- **3-way match**: invoice vs. PO vs. receipts, per line, with a configurable price tolerance (default 2%). Mismatches put the invoice ON_HOLD with per-line reasons; a hold can be released or rejected with a comment by someone other than the invoice creator.
+- **X12 850 generation**: approving a PO builds an outbound 850 (version 002003) and stores it; the raw text can be downloaded.
+- **Audit trail**: every domain event is recorded by the audit module.
+- **Bilingual UI**: Japanese and English (ja/en).
 
-## Repository layout
-| Folder | Contents |
+## Architecture
+
+Modules live as top-level packages under `com.openscm` and are verified by Spring Modulith (no cycles, no reaching into another module's internals). They talk through public query interfaces or domain events. Cross-module event records live in the `events` module.
+
+```mermaid
+flowchart LR
+    subgraph core[Backend: modular monolith]
+        masterdata[masterdata]
+        purchasing[purchasing]
+        receiving[receiving]
+        invoice[invoice]
+        edi[edi]
+        audit[audit]
+        identity[identity]
+        events[[events]]
+    end
+    purchasing -- validates refs --> masterdata
+    receiving -- PurchaseOrderQuery --> purchasing
+    invoice -- PurchaseOrderQuery --> purchasing
+    invoice -- GoodsReceiptQuery --> receiving
+    edi -- PurchaseOrderQuery --> purchasing
+    purchasing -. PurchaseOrderApproved .-> edi
+    receiving -. GoodsReceiptPosted .-> events
+    events -. GoodsReceiptPosted .-> purchasing
+    invoice -. InvoiceMatched / InvoicePutOnHold .-> audit
+    purchasing -. PO events .-> audit
+    receiving -. GoodsReceiptPosted .-> audit
+    identity -. current user .-> purchasing
+```
+
+Event flow, all handled after commit by `@ApplicationModuleListener`:
+
+- PO approved: `PurchaseOrderApproved` -> edi builds and stores the 850.
+- Goods receipt posted: `GoodsReceiptPosted` -> purchasing moves the PO to PARTIALLY_RECEIVED or RECEIVED (asynchronous; the UI may need a refresh).
+- Invoice matched or held: `InvoiceMatched`, `InvoicePutOnHold`, `InvoiceApprovedForPayment`, `InvoiceRejected` -> audit.
+
+## Procure-to-Pay flow
+
+```mermaid
+sequenceDiagram
+    actor B as Buyer (buyer1)
+    actor A as Approver (approver1)
+    actor W as Warehouse
+    actor P as AP clerk
+    participant S as OpenSCM
+    B->>S: Create PO, submit
+    A->>S: Approve (must not be the creator)
+    S-->>S: Generate X12 850
+    W->>S: Post goods receipt (lock PO, check over-receipt)
+    S-->>S: PO -> PARTIALLY_RECEIVED / RECEIVED (async)
+    P->>S: Register supplier invoice
+    S-->>S: 3-way match (qty, price tolerance, supplier, currency)
+    alt all lines match
+        S-->>P: MATCHED
+        P->>S: Approve for payment
+    else variance
+        S-->>P: ON_HOLD with reasons
+        A->>S: Release hold or reject (comment required)
+    end
+```
+
+## Design decisions
+
+- [ADR-001: modular monolith](docs/adr/0001-modular-monolith.md): one deployable, enforced module boundaries, EDI engine and batch may be split out later.
+- [ADR-002: pause PostgreSQL support](docs/adr/0002-pause-postgresql-support.md): Oracle is the primary database; dev and tests use H2 in Oracle mode.
+- **Pessimistic lock for receipts and invoices**: goods receipts and invoice matching lock the PO row (`SELECT ... FOR UPDATE`) so concurrent requests cannot over-receive or over-bill. Status changes use optimistic locking with a `version`.
+- **Async events with republish**: side effects run in `@ApplicationModuleListener`s after commit. Spring Modulith's event publication registry is JDBC-backed and outstanding events are republished on restart, so a crash does not lose an 850 or a PO status update.
+- **Demo-user header until Keycloak**: in the dev profile the acting user comes from the `X-Demo-User` header (sent by the portal's user switcher). Real authentication (Keycloak) is not wired in yet.
+
+## Run locally (no Docker)
+
+Requirements: Java 21, Maven, Node.js.
+
+```bash
+# backend (dev profile, in-memory H2 in Oracle mode) on http://localhost:8081
+cd backend
+mvn spring-boot:run -Dspring-boot.run.profiles=dev,demo
+
+# frontend on http://localhost:3000
+cd frontend
+npm install
+npm run dev
+```
+
+The `demo` profile seeds five purchase orders (one per status DRAFT, SUBMITTED, APPROVED, PARTIALLY_RECEIVED, RECEIVED), their goods receipts, one MATCHED and one ON_HOLD invoice (price variance), and the generated 850s. The seed uses the REST API, so audit and events behave as usual, and it is skipped if demo data already exists. Suppliers, items and plants come from the Flyway migrations. Run with `-Dspring-boot.run.profiles=dev` for an empty database. The database is in memory, so data resets on each start.
+
+Tests: `cd backend && mvn -B verify`, `cd frontend && npm run typecheck && npm test && npm run build`.
+
+### Demo users
+
+Use the sidebar switcher: `buyer1`, `buyer2`, `approver1`.
+
+### 2-minute demo script
+
+1. As `buyer1`, create a PO (Purchasing > New) and submit it.
+2. Try to approve it as `buyer1`: rejected (403, separation of duties).
+3. Switch to `approver1` and approve it.
+4. Open EDI messages (or the EDI section of the PO): the 850 is there; download the raw X12.
+5. Receive part of the quantity (Receiving > New), then try to receive more than ordered: blocked.
+6. Register an invoice for the PO (Invoices > New) with a price 10% too high: ON_HOLD with a PRICE_VARIANCE reason.
+7. As `approver1`, release the hold with a comment, or register a correct invoice and see it MATCHED.
+
+## Screenshots
+
+Placeholders; see [docs/screenshots/README.md](docs/screenshots/README.md) for what to capture.
+
+| | |
 |---|---|
-| `backend/` | Spring Boot modular monolith |
-| `frontend/` | Next.js buyer + supplier portal |
-| `edi-engine/` | X12 parse/generate service (850/855/856/810/824) |
-| `infra/` | Docker Compose, Keycloak realm, IaC |
-| `docs/adr/` | Architecture Decision Records |
-
-## Demo users
-
-Keycloak authentication (#5) isn't wired in yet. Until then, the portal's sidebar has a
-demo user switcher (`buyer1` / `buyer2` / `approver1`) so you can exercise rules that
-depend on "who is acting", such as a purchase order's approver needing to be different
-from its creator. The chosen user is stored in a cookie and sent as an `X-Demo-User`
-header on every backend request.
+| ![PO list](docs/screenshots/po-list.png) | ![PO detail with 850](docs/screenshots/po-detail-approved.png) |
+| ![PO approval](docs/screenshots/po-approval.png) | ![New goods receipt](docs/screenshots/receipt-new.png) |
+| ![Invoice list](docs/screenshots/invoice-list.png) | ![Invoice on hold](docs/screenshots/invoice-on-hold.png) |
+| ![EDI messages](docs/screenshots/edi-messages.png) | ![Japanese UI](docs/screenshots/language-switch.png) |
 
 ## Roadmap
-See [Milestones](../../milestones) and the [project board](https://github.com/users/Touhid3elahi/projects/1).
+
+- X12 856 ASN inbound and 810 inbound (edi-engine)
+- Keycloak authentication
+- MCP server and AI agents on AWS Bedrock AgentCore
+
+See also the [project board](https://github.com/users/Touhid3elahi/projects/1).
+
+## 日本語
+
+OpenSCM は購買から支払までの Procure-to-Pay と X12 EDI を扱うプラットフォームです(Spring Boot モジュラーモノリス + Next.js)。
+
+- 発注(承認は作成者以外が実施)、入荷(過入荷防止のロック付き)、3-way マッチ(単価許容差、保留/却下)、X12 850 の自動生成、ドメインイベントによる監査ログ、日本語/英語 UI。
+- 起動: `cd backend && mvn spring-boot:run -Dspring-boot.run.profiles=dev,demo`、`cd frontend && npm run dev`(Docker 不要)。`demo` プロファイルでデモデータが投入されます。
+- デモユーザー: `buyer1` / `buyer2` / `approver1`(サイドバーで切替)。Keycloak 認証は未実装です。
 
 > All data in this repo is dummy data. No third-party specifications or code are included.

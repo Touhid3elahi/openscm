@@ -32,6 +32,9 @@ Goods receipts (`POST /api/receiving/receipts`) are accepted only for `APPROVED`
 ## EDI 850 (outbound purchase order)
 - `edi` module: on `PurchaseOrderApproved` (after commit) builds one X12 850 (002003) via purchasing's `PurchaseOrderQuery` and stores it in `edi_message` (status `GENERATED`). The control number comes from `edi_control_number_seq` and is the same value in ISA13/GS06/ST02/SE02/GE02/IEA02. Endpoints: `GET /api/edi/messages?poNo=&type=&page=&size=`, `GET /api/edi/messages/{id}/raw` (text/plain download). Sender/receiver IDs and buyer name are under `openscm.edi.*` (application.yml).
 
+## Demo seed data
+- Dev-only seed: `com.openscm.devseed.DemoDataSeeder` (ApplicationRunner, profiles `dev & demo`, run with `-Dspring-boot.run.profiles=dev,demo`). Creates POs in each status, receipts and two invoices via the REST API (so audit/events/850 happen); idempotent via the `[demo]` remarks marker. Never a Flyway migration; not active in tests (test uses its own H2 db name). Update it when PO/receipt/invoice request shapes change.
+
 ## Commands
 - Backend test: `cd backend && mvn -B verify`
 - Frontend: `cd frontend && npm run typecheck && npm test && npm run build`
