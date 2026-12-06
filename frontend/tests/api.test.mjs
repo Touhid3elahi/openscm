@@ -3,8 +3,11 @@ import { test } from "node:test";
 import {
   fetchAuditLogs,
   fetchBillingProgress,
+  fetchEdiMessageDetail,
   fetchEdiMessageRaw,
   fetchEdiMessages,
+  fetchExpectedReceipt,
+  fetchExpectedReceipts,
   fetchGoodsReceipts,
   fetchInvoice,
   fetchInvoices,
@@ -340,6 +343,8 @@ test("loads EDI messages with filters and raw X12 text", async (t) => {
     controlNumber: "000000001",
     status: "GENERATED",
     createdAt: "2026-11-18T09:30:00",
+    shipmentId: null,
+    errorText: null,
   };
   const page = { content: [message], page: 0, size: 20, totalElements: 1, totalPages: 1 };
   const urls = [];
@@ -365,4 +370,93 @@ test("loads EDI messages with filters and raw X12 text", async (t) => {
 
   fetchMock.mock.mockImplementation(async () => new Response("", { status: 404 }));
   assert.equal(await fetchEdiMessageRaw("999"), "not_found");
+});
+
+test("loads inbound 856 message detail and expected receipts", async (t) => {
+  const message = {
+    id: 9,
+    direction: "IN",
+    transactionSet: "856",
+    poNo: null,
+    controlNumber: null,
+    status: "FAILED",
+    createdAt: "2026-11-20T10:15:00",
+    shipmentId: "SHIP-0001",
+    errorText: "SE01 segment count is '9'",
+  };
+  const detail = {
+    message,
+    errors: ["SE01 segment count is '9'"],
+    parsed: {
+      shipmentId: "SHIP-0001",
+      shipDate: "2026-11-20",
+      poNo: "PO-2026-000001",
+      lines: [{ position: 1, poLineNo: 1, itemCode: "ITM001", shippedQty: 10 }],
+    },
+  };
+  const urls = [];
+  const fetchMock = t.mock.method(globalThis, "fetch", async (url) => {
+    urls.push(String(url));
+    return Response.json(detail);
+  });
+  assert.deepEqual(await fetchEdiMessageDetail("9"), detail);
+  assert.ok(urls[0].endsWith("/api/edi/messages/9"));
+
+  fetchMock.mock.mockImplementation(async () => new Response("", { status: 404 }));
+  assert.equal(await fetchEdiMessageDetail("999"), "not_found");
+  assert.equal(await fetchExpectedReceipt("999"), "not_found");
+
+  const expected = {
+    id: 3,
+    poNo: "PO-2026-000001",
+    shipmentId: "SHIP-0001",
+    shipDate: "2026-11-20",
+    ediMessageId: 9,
+    status: "EXPECTED",
+    grNo: null,
+    confirmedBy: null,
+    confirmedAt: null,
+    createdAt: "2026-11-20T10:16:00",
+    version: 0,
+    lines: [
+      {
+        id: 1,
+        expectedReceiptId: 3,
+        asnLineNo: 1,
+        poLineNo: 1,
+        itemCode: "ITM001",
+        shippedQty: 10,
+        status: "OK",
+        exceptionCode: null,
+        exceptionDetail: null,
+      },
+      {
+        id: 2,
+        expectedReceiptId: 3,
+        asnLineNo: 2,
+        poLineNo: 2,
+        itemCode: "ITM003",
+        shippedQty: 40,
+        status: "EXCEPTION",
+        exceptionCode: "QTY_EXCEEDS_REMAINING",
+        exceptionDetail: "Shipped 40 but only 4 remaining on line 2",
+      },
+    ],
+  };
+  fetchMock.mock.mockImplementation(async (url) => {
+    urls.push(String(url));
+    return Response.json([expected]);
+  });
+  assert.deepEqual(await fetchExpectedReceipts({ poNo: "PO-2026-000001", status: "EXPECTED" }), [expected]);
+  const last = urls[urls.length - 1];
+  assert.ok(last.includes("/api/receiving/expected-receipts?"));
+  assert.ok(last.includes("poNo=PO-2026-000001"));
+  assert.ok(last.includes("status=EXPECTED"));
+
+  fetchMock.mock.mockImplementation(async () => Response.json(expected));
+  assert.deepEqual(await fetchExpectedReceipt("3"), expected);
+
+  t.mock.method(console, "error", () => {});
+  fetchMock.mock.mockImplementation(async () => Response.json([{ ...expected, status: "LOST" }]));
+  assert.equal(await fetchExpectedReceipts(), null);
 });

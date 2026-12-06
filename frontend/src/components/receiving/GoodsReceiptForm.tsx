@@ -30,17 +30,28 @@ type Props = {
   progress: ReceiptProgress;
   labels: GoodsReceiptFormLabels;
   demoUser: DemoUser;
+  /** Expected receipt (ASN) this receipt confirms; sent with the post so the backend marks it CONFIRMED. */
+  expectedReceiptId?: number | null;
+  initialQuantities?: Record<number, string>;
+  asnBanner?: { title: string; hint: string; skipped: string | null } | null;
 };
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-export function GoodsReceiptForm({ progress, labels, demoUser }: Props) {
+export function GoodsReceiptForm({
+  progress,
+  labels,
+  demoUser,
+  expectedReceiptId = null,
+  initialQuantities = {},
+  asnBanner = null,
+}: Props) {
   const router = useRouter();
   const [receivedDate, setReceivedDate] = useState(todayIso());
   const [remarks, setRemarks] = useState("");
-  const [quantities, setQuantities] = useState<Record<number, string>>({});
+  const [quantities, setQuantities] = useState<Record<number, string>>(initialQuantities);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lineErrors, setLineErrors] = useState<Record<number, string>>({});
@@ -82,6 +93,7 @@ export function GoodsReceiptForm({ progress, labels, demoUser }: Props) {
           receivedDate,
           remarks: remarks.trim() || undefined,
           lines,
+          expectedReceiptId: expectedReceiptId ?? undefined,
         }),
       });
       if (!res.ok) {
@@ -133,6 +145,14 @@ export function GoodsReceiptForm({ progress, labels, demoUser }: Props) {
       }}
       className="space-y-6 rounded-lg border border-slate-200 bg-white p-5"
     >
+      {asnBanner && (
+        <div className="space-y-1 rounded border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+          <p className="font-semibold">{asnBanner.title}</p>
+          <p>{asnBanner.hint}</p>
+          {asnBanner.skipped && <p className="text-amber-800">{asnBanner.skipped}</p>}
+        </div>
+      )}
+
       {errorMsg && (
         <p role="alert" className="rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {errorMsg}

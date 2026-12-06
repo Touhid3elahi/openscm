@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { EdiMessageTable } from "@/components/edi/EdiMessageTable";
 import { Button } from "@/components/ui/button";
+import { EdiUploadForm } from "@/components/edi/EdiUploadForm";
 import { Input } from "@/components/ui/input";
 import { fetchEdiMessages } from "@/lib/api";
+import { getDemoUser } from "@/lib/demoUser";
 import { getLang, t } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +15,10 @@ type SearchParams = {
   page?: string;
 };
 
-const TRANSACTION_SETS = [["850", "purchaseOrderEdi850"]] as const;
+const TRANSACTION_SETS = [
+  ["850", "purchaseOrderEdi850"],
+  ["856", "asnShipNotice856"],
+] as const;
 
 function buildPageHref(poNo: string, type: string, page: number): string {
   const qs = new URLSearchParams();
@@ -35,9 +40,10 @@ export default async function EdiMessagesPage({
   const parsedPage = Number.parseInt(sp.page ?? "0", 10);
   const page = Number.isFinite(parsedPage) && parsedPage >= 0 ? parsedPage : 0;
 
-  const [messagesPage, lang] = await Promise.all([
+  const [messagesPage, lang, demoUser] = await Promise.all([
     fetchEdiMessages({ poNo, type, page, size: 20 }),
     getLang(),
+    getDemoUser(),
   ]);
 
   return (
@@ -45,6 +51,21 @@ export default async function EdiMessagesPage({
       <h1 className="text-xl font-bold">
         {t("edi", lang)} / {t("ediMessages", lang)}
       </h1>
+
+      <EdiUploadForm
+        demoUser={demoUser}
+        labels={{
+          title: t("uploadAsn", lang),
+          hint: t("uploadAsnHint", lang),
+          upload: t("uploadAsn", lang),
+          uploading: t("uploading", lang),
+          chooseFile: t("chooseFile", lang),
+          accepted: t("asnAccepted", lang),
+          rejected: t("asnRejected", lang),
+          details: t("details", lang),
+          refresh: t("refresh", lang),
+        }}
+      />
 
       <form
         method="GET"
