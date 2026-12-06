@@ -10,7 +10,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -20,8 +28,13 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /** Not @Transactional: the expected receipt, PROCESSED status and audit rows come from async after-commit listeners. */
 @SpringBootTest
@@ -38,6 +51,12 @@ class EdiInboundApiTests {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    EdiInboundService inboundService;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
 
     @AfterEach
     void cleanup() {
@@ -166,6 +185,59 @@ class EdiInboundApiTests {
                 .andExpect(jsonPath("$.code").value("EDI_CONFLICT"));
         mockMvc.perform(post("/api/edi/inbound").contentType(MediaType.TEXT_PLAIN).content("   "))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void concurrentIdenticalUploadsYieldOneAcceptedAndOneConflict() throws Exception {
+        String poNo = createApprovedPo(10, 4);
+        String payload = asn(poNo, "SHIP-R1", "1", "1");
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        CountDownLatch start = new CountDownLatch(1);
+
+        Callable<EdiInboundService.Result> task = () -> {
+            // The dev-profile current-user provider reads the X-Demo-User header from the bound request.
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.addHeader(DEMO_USER_HEADER, "buyer1");
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+            try {
+                start.await();
+                return tx.execute(status -> {
+                    EdiInboundService.Result result = inboundService.receive856(payload);
+                    // Hold the transaction open so an unserialized competitor would pass the duplicate check too.
+                    try {
+                        Thread.sleep(500);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return result;
+                });
+            } finally {
+                RequestContextHolder.resetRequestAttributes();
+            }
+        };
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        List<EdiInboundService.Outcome> outcomes = new ArrayList<>();
+        try {
+            List<Future<EdiInboundService.Result>> futures = List.of(executor.submit(task), executor.submit(task));
+            start.countDown();
+            for (Future<EdiInboundService.Result> future : futures) {
+                outcomes.add(future.get(20, TimeUnit.SECONDS).outcome());
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertEquals(1, outcomes.stream().filter(o -> o == EdiInboundService.Outcome.ACCEPTED).count());
+        assertEquals(1, outcomes.stream().filter(o -> o == EdiInboundService.Outcome.CONFLICT).count());
+        assertEquals(1, count("SELECT COUNT(*) FROM edi_message WHERE direction = 'IN' AND po_no = ? "
+                + "AND status IN ('RECEIVED', 'PROCESSED')", poNo));
+        assertEquals(1, count("SELECT COUNT(*) FROM edi_message WHERE direction = 'IN' AND po_no = ? "
+                + "AND status = 'FAILED'", poNo));
+        // Let the async listener finish before cleanup; exactly one expected receipt results.
+        await().atMost(Duration.ofSeconds(15)).until(() -> count(
+                "SELECT COUNT(*) FROM edi_message WHERE direction = 'IN' AND po_no = ? AND status = 'PROCESSED'", poNo) == 1);
+        assertEquals(1, count("SELECT COUNT(*) FROM expected_receipt WHERE po_no = ?", poNo));
     }
 
     @Test
