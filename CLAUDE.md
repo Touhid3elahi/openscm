@@ -46,3 +46,22 @@ Goods receipts (`POST /api/receiving/receipts`) are accepted only for `APPROVED`
 - Every new UI label needs both ja and en in i18n.ts.
 - Do not commit frontend/next-env.d.ts changes or target/, node_modules/.
 - Keep changes scoped to the issue. Don't refactor unrelated code.
+
+## Definition of Done (every task)
+- Issue exists; branch feature|fix|chore/<issue#>-<slug> from latest main.
+- Oracle migration only (next V number), never edit applied migrations.
+- Backend + frontend tests added for new behaviour; `mvn -B clean verify` and frontend typecheck/test/build green.
+- i18n ja/en for every new label; frontend calls send X-Demo-User.
+- Cross-module calls only via public *Query interfaces or events (events module); ApplicationModules.verify() green.
+- Audit records every new domain event.
+- CLAUDE.md + copilot-instructions updated (latest migration, status flows, new modules).
+- Small commits, push after each; PR body: what changed, how tested, "Closes #N".
+
+## Self-review before opening the PR
+- Concurrency: can two requests at once break a quantity/status rule? Lock (SELECT ... FOR UPDATE) or optimistic version check.
+- State machine: every transition guarded in SQL (WHERE status = ...), invalid ones -> 409.
+- Separation of duties: creator cannot approve/release their own document.
+- Async events: does the UI rely on state changed by an async listener? Note it in the PR.
+- Money/qty: BigDecimal, currency scale, no double.
+- Error responses: ProblemDetail with code; no stack traces.
+- No secrets, no build output files committed.
