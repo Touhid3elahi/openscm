@@ -115,6 +115,20 @@ export default async function InvoiceDetailPage({
               <dt className="text-xs font-medium text-slate-500">{t("createdBy", lang)}</dt>
               <dd className="font-mono text-xs">{invoice.createdBy}</dd>
             </div>
+            <div>
+              <dt className="text-xs font-medium text-slate-500">{t("invoiceSource", lang)}</dt>
+              <dd>
+                {invoice.source === "EDI" ? t("invoiceSourceEdi", lang) : t("invoiceSourceManual", lang)}
+                {invoice.source === "EDI" && invoice.ediMessageId !== null && (
+                  <>
+                    {" "}
+                    <Link href={`/edi/messages/${invoice.ediMessageId}`} className="text-blue-700 hover:underline">
+                      {t("viewEdiMessage", lang)} #{invoice.ediMessageId}
+                    </Link>
+                  </>
+                )}
+              </dd>
+            </div>
             {invoice.approvedBy && (
               <div>
                 <dt className="text-xs font-medium text-slate-500">{t("approvedBy", lang)}</dt>

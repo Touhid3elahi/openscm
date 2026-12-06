@@ -10,6 +10,8 @@ Procure-to-Pay + X12 EDI platform: a Spring Boot modular monolith with a Next.js
 - **Goods receipt**: partial and full receipts against approved orders. The order row is locked while posting, so cumulative received quantity can never exceed the ordered quantity.
 - **3-way match**: invoice vs. PO vs. receipts, per line, with a configurable price tolerance (default 2%). Mismatches put the invoice ON_HOLD with per-line reasons; a hold can be released or rejected with a comment by someone other than the invoice creator.
 - **X12 850 generation**: approving a PO builds an outbound 850 (version 002003) and stores it; the raw text can be downloaded.
+- **X12 856 ASN inbound**: an uploaded ASN is validated (envelope, control numbers, segment count) and becomes an expected receipt that pre-fills the goods receipt form; quantities beyond the remaining order are flagged as line exceptions.
+- **X12 810 invoice inbound**: an uploaded 810 is validated (envelope, TDS total = sum of line amounts at the currency's scale) and becomes a supplier invoice (source EDI) that runs through the normal 3-way match. Duplicate supplier invoice numbers are rejected race-safely, and event handling is idempotent.
 - **Audit trail**: every domain event is recorded by the audit module.
 - **Bilingual UI**: Japanese and English (ja/en).
 
@@ -34,7 +36,10 @@ flowchart LR
     invoice -- PurchaseOrderQuery --> purchasing
     invoice -- GoodsReceiptQuery --> receiving
     edi -- PurchaseOrderQuery --> purchasing
+    edi -- InvoiceQuery --> invoice
     purchasing -. PurchaseOrderApproved .-> edi
+    edi -. AsnReceived .-> receiving
+    edi -. InvoiceReceivedViaEdi .-> invoice
     receiving -. GoodsReceiptPosted .-> events
     events -. GoodsReceiptPosted .-> purchasing
     invoice -. InvoiceMatched / InvoicePutOnHold .-> audit
@@ -48,6 +53,8 @@ Event flow, all handled after commit by `@ApplicationModuleListener`:
 - PO approved: `PurchaseOrderApproved` -> edi builds and stores the 850.
 - Goods receipt posted: `GoodsReceiptPosted` -> purchasing moves the PO to PARTIALLY_RECEIVED or RECEIVED (asynchronous; the UI may need a refresh).
 - Invoice matched or held: `InvoiceMatched`, `InvoicePutOnHold`, `InvoiceApprovedForPayment`, `InvoiceRejected` -> audit.
+- Inbound 856 accepted: `AsnReceived` -> receiving creates the expected receipt; `AsnProcessed` / `AsnProcessingFailed` -> edi and audit.
+- Inbound 810 accepted: `InvoiceReceivedViaEdi` -> invoice creates the supplier invoice and runs the 3-way match; `EdiInvoiceProcessed` / `EdiInvoiceFailed` -> edi (message status, invoice link) and audit.
 
 ## Procure-to-Pay flow
 
@@ -128,7 +135,8 @@ Placeholders; see [docs/screenshots/README.md](docs/screenshots/README.md) for w
 
 ## Roadmap
 
-- X12 856 ASN inbound and 810 inbound (edi-engine)
+- Done: X12 850 outbound, 856 ASN inbound, 810 invoice inbound (in the backend `edi` module)
+- X12 997 functional acknowledgment; split EDI into a separate edi-engine
 - Keycloak authentication
 - MCP server and AI agents on AWS Bedrock AgentCore
 
@@ -138,7 +146,7 @@ See also the [project board](https://github.com/users/Touhid3elahi/projects/1).
 
 OpenSCM は購買から支払までの Procure-to-Pay と X12 EDI を扱うプラットフォームです(Spring Boot モジュラーモノリス + Next.js)。
 
-- 発注(承認は作成者以外が実施)、入荷(過入荷防止のロック付き)、3-way マッチ(単価許容差、保留/却下)、X12 850 の自動生成、ドメインイベントによる監査ログ、日本語/英語 UI。
+- 発注(承認は作成者以外が実施)、入荷(過入荷防止のロック付き)、3-way マッチ(単価許容差、保留/却下)、X12 850 の自動生成、X12 856 (ASN) / 810 (請求書) の受信、ドメインイベントによる監査ログ、日本語/英語 UI。
 - 起動: `cd backend && mvn spring-boot:run -Dspring-boot.run.profiles=dev,demo`、`cd frontend && npm run dev`(Docker 不要)。`demo` プロファイルでデモデータが投入されます。
 - デモユーザー: `buyer1` / `buyer2` / `approver1`(サイドバーで切替)。Keycloak 認証は未実装です。
 

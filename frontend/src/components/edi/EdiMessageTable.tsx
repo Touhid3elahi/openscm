@@ -29,7 +29,7 @@ export function EdiMessageTable({
             <th className="px-4 py-2">{t("transactionSet", lang)}</th>
             <th className="px-4 py-2">{t("direction", lang)}</th>
             {showPoNo && <th className="px-4 py-2">{t("poNo", lang)}</th>}
-            <th className="px-4 py-2">{t("shipmentId", lang)}</th>
+            <th className="px-4 py-2">{t("shipmentOrInvoiceNo", lang)}</th>
             <th className="px-4 py-2">{t("controlNumber", lang)}</th>
             <th className="px-4 py-2">{t("status", lang)}</th>
             <th className="px-4 py-2">{t("createdAt", lang)}</th>
@@ -55,7 +55,7 @@ export function EdiMessageTable({
                   )}
                 </td>
               )}
-              <td className="px-4 py-2 font-mono">{m.shipmentId ?? "-"}</td>
+              <td className="px-4 py-2 font-mono">{m.shipmentId ?? m.invoiceNo ?? "-"}</td>
               <td className="px-4 py-2 font-mono">{m.controlNumber ?? "-"}</td>
               <td className="px-4 py-2">{t(STATUS_LABEL[m.status], lang)}</td>
               <td className="px-4 py-2">{m.createdAt.replace("T", " ")}</td>

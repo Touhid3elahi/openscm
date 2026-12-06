@@ -30,12 +30,33 @@
         )
     </insert>
 
+    <insert id="insertInvoice">
+        INSERT INTO edi_message (
+            id, direction, transaction_set, po_no, control_number, status, payload, invoice_no, supplier_code,
+            accepted_invoice_key, error_text
+        ) VALUES (
+            #{id}, 'IN', '810', #{poNo,jdbcType=VARCHAR}, #{controlNumber,jdbcType=VARCHAR}, #{status}, #{payload},
+            #{invoiceNo,jdbcType=VARCHAR}, #{supplierCode,jdbcType=VARCHAR}, #{acceptedInvoiceKey,jdbcType=VARCHAR},
+            #{errorText,jdbcType=CLOB}
+        )
+    </insert>
+
+    <select id="countAcceptedInvoice" resultType="long">
+        SELECT COUNT(*) FROM edi_message
+         WHERE accepted_invoice_key = #{acceptedInvoiceKey} AND status IN ('RECEIVED', 'PROCESSED')
+    </select>
+
+    <update id="markInvoiceProcessed">
+        UPDATE edi_message SET status = 'PROCESSED', invoice_id = #{invoiceId}
+         WHERE id = #{id} AND status = 'RECEIVED'
+    </update>
+
     <update id="markProcessed">
         UPDATE edi_message SET status = 'PROCESSED' WHERE id = #{id} AND status = 'RECEIVED'
     </update>
 
     <update id="markFailed">
-        UPDATE edi_message SET status = 'FAILED', error_text = #{errorText}
+        UPDATE edi_message SET status = 'FAILED', error_text = #{errorText}, accepted_invoice_key = NULL
          WHERE id = #{id} AND status = 'RECEIVED'
     </update>
 
@@ -47,14 +68,14 @@
 
     <select id="findById" resultType="com.openscm.edi.EdiMessage">
         SELECT id, direction, transaction_set, po_no, control_number, status, payload, created_at,
-               shipment_id, error_text
+               shipment_id, error_text, invoice_no, supplier_code, invoice_id
           FROM edi_message
          WHERE id = #{id}
     </select>
 
     <select id="findAll" resultType="com.openscm.edi.EdiMessage">
         SELECT id, direction, transaction_set, po_no, control_number, status, NULL AS payload, created_at,
-               shipment_id, error_text
+               shipment_id, error_text, invoice_no, supplier_code, invoice_id
           FROM edi_message
         <include refid="filterWhere"/>
          ORDER BY created_at DESC, id DESC

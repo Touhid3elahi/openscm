@@ -5,7 +5,7 @@
     <sql id="invoiceColumns">
         id, invoice_no, supplier_code, po_no, invoice_date, currency, total_amount, status,
         matched_at, approved_by, approved_at, release_comment, rejected_by, rejected_at, reject_comment,
-        created_by, created_at, version
+        created_by, created_at, version, source, edi_message_id
     </sql>
 
     <sql id="filterWhere">
@@ -25,10 +25,11 @@
 
     <insert id="insertInvoice">
         INSERT INTO supplier_invoice (
-            id, invoice_no, supplier_code, po_no, invoice_date, currency, total_amount, status, created_by, version
+            id, invoice_no, supplier_code, po_no, invoice_date, currency, total_amount, status, created_by, version,
+            source, edi_message_id
         ) VALUES (
             #{id}, #{invoiceNo}, #{supplierCode}, #{poNo}, #{invoiceDate}, #{currency}, #{totalAmount},
-            'RECEIVED', #{createdBy}, 0
+            'RECEIVED', #{createdBy}, 0, #{source}, #{ediMessageId,jdbcType=NUMERIC}
         )
     </insert>
 
@@ -65,6 +66,10 @@
         SELECT COUNT(*)
           FROM supplier_invoice
         <include refid="filterWhere"/>
+    </select>
+
+    <select id="countByEdiMessageId" resultType="long">
+        SELECT COUNT(*) FROM supplier_invoice WHERE edi_message_id = #{ediMessageId}
     </select>
 
     <select id="countByInvoiceNo" resultType="long">

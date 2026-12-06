@@ -2,11 +2,13 @@ package com.openscm.edi;
 
 import com.openscm.events.AsnProcessed;
 import com.openscm.events.AsnProcessingFailed;
+import com.openscm.events.EdiInvoiceFailed;
+import com.openscm.events.EdiInvoiceProcessed;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Moves an inbound message out of RECEIVED once receiving reports the outcome. Both updates are guarded in
+ * Moves an inbound message out of RECEIVED once receiving (856) or invoice (810) reports the outcome. Both updates are guarded in
  * SQL (WHERE status = 'RECEIVED'), so replays and edi's own already-FAILED rejections are no-ops.
  */
 @Component
@@ -25,6 +27,16 @@ class EdiInboundListener {
 
     @ApplicationModuleListener
     void on(AsnProcessingFailed event) {
+        mapper.markFailed(event.messageId(), event.reason());
+    }
+
+    @ApplicationModuleListener
+    void on(EdiInvoiceProcessed event) {
+        mapper.markInvoiceProcessed(event.messageId(), event.invoiceId());
+    }
+
+    @ApplicationModuleListener
+    void on(EdiInvoiceFailed event) {
         mapper.markFailed(event.messageId(), event.reason());
     }
 }

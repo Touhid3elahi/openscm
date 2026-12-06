@@ -2,7 +2,10 @@ package com.openscm.edi;
 
 import java.time.LocalDateTime;
 
-/** A stored EDI interchange. {@code payload} is null in list results and loaded only for a single message. */
+/**
+ * A stored EDI interchange. {@code payload} is null in list results and loaded only for a single message.
+ * {@code invoiceNo}/{@code supplierCode} are set for inbound 810s, {@code invoiceId} once the invoice exists.
+ */
 public record EdiMessage(
         Long id,
         EdiDirection direction,
@@ -13,5 +16,8 @@ public record EdiMessage(
         String payload,
         LocalDateTime createdAt,
         String shipmentId,
-        String errorText) {
+        String errorText,
+        String invoiceNo,
+        String supplierCode,
+        Long invoiceId) {
 }

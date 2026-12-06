@@ -18,6 +18,7 @@ class EdiMessageService {
 
     static final String TRANSACTION_SET_850 = "850";
     static final String TRANSACTION_SET_856 = "856";
+    static final String TRANSACTION_SET_810 = "810";
     private static final String DEFAULT_UNIT = "EA";
     private static final int MAX_PAGE_SIZE = 100;
 
@@ -80,7 +81,7 @@ class EdiMessageService {
         return mapper.findById(id);
     }
 
-    /** One message with its errors and, for an inbound 856, the parsed view of the stored file. */
+    /** One message with its errors and, for an inbound 856 or 810, the parsed view of the stored file. */
     Optional<EdiMessageDetail> detail(long id) {
         return mapper.findById(id).map(m -> {
             EdiMessageDetail.ParsedAsn parsed = null;
@@ -95,10 +96,25 @@ class EdiMessageService {
                                         l.position(), l.poLineNo(), l.itemCode(), l.shippedQty()))
                                 .toList());
             }
+            EdiMessageDetail.ParsedInvoice parsedInvoice = null;
+            if (m.direction() == EdiDirection.IN && TRANSACTION_SET_810.equals(m.transactionSet())) {
+                X12InvoiceReader.Invoice inv = new X12InvoiceReader().read(m.payload()).invoice();
+                parsedInvoice = new EdiMessageDetail.ParsedInvoice(
+                        inv.invoiceNo(),
+                        inv.invoiceDate(),
+                        inv.poNo(),
+                        inv.supplierCode(),
+                        inv.currency(),
+                        inv.totalAmount(),
+                        inv.lines().stream()
+                                .map(l -> new EdiMessageDetail.ParsedInvoiceLine(l.position(), l.poLineNo(),
+                                        l.quantity(), l.unitOfMeasure(), l.unitPrice(), l.buyerPart()))
+                                .toList());
+            }
             List<String> errors = m.errorText() == null || m.errorText().isBlank()
                     ? List.of()
                     : List.of(m.errorText().split("\\R"));
-            return new EdiMessageDetail(m, errors, parsed);
+            return new EdiMessageDetail(m, errors, parsed, parsedInvoice);
         });
     }
 

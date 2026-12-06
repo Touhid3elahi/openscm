@@ -26,5 +26,7 @@ public record Invoice(
         String rejectComment,
         String createdBy,
         LocalDateTime createdAt,
-        int version) {
+        int version,
+        InvoiceSource source,
+        Long ediMessageId) {
 }

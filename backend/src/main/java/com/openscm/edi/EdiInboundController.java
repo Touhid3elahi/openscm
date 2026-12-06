@@ -16,15 +16,19 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-/** Inbound EDI endpoint: the X12 file is the request body (text/plain) or a multipart part named {@code file}. */
+/**
+ * Inbound EDI endpoint: the X12 file is the request body (text/plain) or a multipart part named {@code file}.
+ * Routed by ST01: 810 goes to the invoice reader, everything else to the 856 reader (which reports a wrong ST01).
+ */
 @RestController
 @RequestMapping("/api/edi/inbound")
 class EdiInboundController {
 
     static final int MAX_BYTES = 1_000_000;
 
+    /** {@code shipmentId} is set for an 856, {@code invoiceNo} for an 810. */
     record AcceptedResponse(long messageId, String status, String transactionSet, String poNo, String shipmentId,
-                            int lineCount) {
+                            String invoiceNo, int lineCount) {
     }
 
     private final EdiInboundService service;
@@ -51,16 +55,19 @@ class EdiInboundController {
             return problem(HttpStatus.PAYLOAD_TOO_LARGE, "EDI_FILE_TOO_LARGE",
                     "The EDI file is larger than " + MAX_BYTES + " bytes", 0, List.of());
         }
-        EdiInboundService.Result result = service.receive856(new String(bytes, StandardCharsets.UTF_8));
+        String text = new String(bytes, StandardCharsets.UTF_8);
+        boolean invoice = X12InvoiceReader.TRANSACTION_SET.equals(X12Envelope.transactionSetId(text));
+        EdiInboundService.Result result = invoice ? service.receive810(text) : service.receive856(text);
+        String document = invoice ? "invoice" : "ASN";
         return switch (result.outcome()) {
             case ACCEPTED -> ResponseEntity.accepted()
                     .location(URI.create("/api/edi/messages/" + result.messageId()))
-                    .body(new AcceptedResponse(result.messageId(), EdiStatus.RECEIVED.name(), "856",
-                            result.poNo(), result.shipmentId(), result.lineCount()));
+                    .body(new AcceptedResponse(result.messageId(), EdiStatus.RECEIVED.name(), result.transactionSet(),
+                            result.poNo(), result.shipmentId(), result.invoiceNo(), result.lineCount()));
             case REJECTED -> problem(HttpStatus.UNPROCESSABLE_ENTITY, "EDI_INVALID",
-                    "The ASN was rejected", result.messageId(), result.errors());
+                    "The " + document + " was rejected", result.messageId(), result.errors());
             case CONFLICT -> problem(HttpStatus.CONFLICT, "EDI_CONFLICT",
-                    "The ASN conflicts with the current state", result.messageId(), result.errors());
+                    "The " + document + " conflicts with the current state", result.messageId(), result.errors());
         };
     }
 
