@@ -1,0 +1,13 @@
+{
+  "servers": {
+    "openscm": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${workspaceFolder}/mcp-server/dist/index.js"],
+      "env": {
+        "OPENSCM_API_URL": "http://localhost:8081",
+        "OPENSCM_USER": "buyer1"
+      }
+    }
+  }
+}
