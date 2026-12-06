@@ -69,9 +69,15 @@ Goods receipts (`POST /api/receiving/receipts`) are accepted only for `APPROVED`
 ## Demo seed data
 - Dev-only seed: `com.openscm.devseed.DemoDataSeeder` (ApplicationRunner, profiles `dev & demo`, run with `-Dspring-boot.run.profiles=dev,demo`). Creates POs in each status, receipts, two invoices and (as `supplier1`) a CONFIRMED shipment with one MASTER pallet holding two MIXED cartons on the APPROVED SUP001 order via the REST API (so audit/events/850 happen); idempotent via the `[demo]` remarks marker. Never a Flyway migration; not active in tests (test uses its own H2 db name). Update it when PO/receipt/invoice/shipment request shapes change.
 
+## MCP server (mcp-server/, read-only)
+- TypeScript + official `@modelcontextprotocol/sdk` + zod. Talks ONLY to the REST API (no DB, no backend imports). Transports: stdio (default) and stateless Streamable HTTP (`node dist/index.js --http`, `POST /mcp`, binds to 127.0.0.1:3333, no auth yet, keep it on localhost). Env: `OPENSCM_API_URL` (default http://localhost:8081), `OPENSCM_USER` (sent as `X-Demo-User`, default `buyer1`), `OPENSCM_MCP_PORT`, `OPENSCM_MCP_HOST`.
+- 10 read-only tools: `list_purchase_orders`, `get_purchase_order`, `list_invoices`, `get_invoice`, `list_goods_receipts`, `list_edi_messages`, `get_edi_message` (raw X12 cut to 4 KB), `supplier_performance`, `summary_report`, `get_audit_history`. No write tools; backend errors become short messages (never stack traces). When a backend response shape changes, update `src/tools.ts` and `test/`.
+- Run/test: `cd mcp-server && npm ci && npm run typecheck && npm test && npm run build`; inspect with `npm run inspector`. CI job `mcp-server`. See mcp-server/README.md.
+
 ## Commands
 - Backend test: `cd backend && mvn -B verify`
 - Frontend: `cd frontend && npm run typecheck && npm test && npm run build`
+- MCP server: `cd mcp-server && npm ci && npm run typecheck && npm test && npm run build`
 - Run all of these before every commit; all must be green (same as CI).
 
 ## Rules

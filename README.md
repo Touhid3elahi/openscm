@@ -168,13 +168,20 @@ Placeholders; see [docs/screenshots/README.md](docs/screenshots/README.md) for w
 | ![Shipment list](docs/screenshots/shipment-list.png) | ![New shipment with master pallet](docs/screenshots/shipment-new.png) |
 | ![Shipment detail with labels](docs/screenshots/shipment-detail.png) | ![4x6 shipping label](docs/screenshots/shipping-label.png) |
 
+## AI: MCP server
+
+`mcp-server/` is a read-only [Model Context Protocol](https://modelcontextprotocol.io) server (TypeScript, official SDK) that lets Claude desktop, VS Code or any MCP client query OpenSCM through 10 tools (purchase orders, invoices with 3-way match reasons, goods receipts, EDI messages incl. raw X12, supplier performance, summary, audit history). It only calls the REST API and never writes. Ask things like "Why is invoice 3 on hold?" or "Explain the failed 856 from today". Setup, client configs and the MCP Inspector how-to are in [mcp-server/README.md](mcp-server/README.md).
+
 ## Roadmap
 
 - Done: X12 850 outbound, 856 ASN inbound, 810 invoice inbound, 997 functional acknowledgment outbound (in the backend `edi` module)
 - Done: supplier portal ship confirmation with packing (single / mixed / master) and 4x6 Code128 labels
 - Split EDI into a separate edi-engine
 - Keycloak authentication
-- MCP server and AI agents on AWS Bedrock AgentCore
+- Done: read-only MCP server (`mcp-server/`, 10 tools)
+- Deploy the MCP server behind AWS Bedrock AgentCore Gateway (with authentication)
+- MCP write tools (approve / reject / release hold) with explicit confirmation
+- Assistant chat in the portal on top of the MCP tools
 
 See also the [project board](https://github.com/users/Touhid3elahi/projects/1).
 

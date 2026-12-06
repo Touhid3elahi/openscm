@@ -13,7 +13,8 @@ out/
 .env.*.local
 # IDE / OS
 .idea/
-.vscode/
+.vscode/*
+!.vscode/mcp.json
 *.iml
 .DS_Store
 Thumbs.db
