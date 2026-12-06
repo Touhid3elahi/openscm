@@ -1,3 +1,12 @@
+import type {
+  CurrencyAmount,
+  EdiCount,
+  ReportSummary,
+  StatusCount,
+  SupplierPerformance,
+  SupplierReport,
+} from "./report";
+
 /**
  * Demo user header sent on every backend call (read from the `demoUser` cookie), until
  * Keycloak authentication (#5) is wired in. Duplicated from lib/demoUser.ts (rather than
@@ -1090,6 +1099,109 @@ export async function fetchExpectedReceipt(id: string): Promise<ExpectedReceipt 
     return data;
   } catch (error) {
     console.error("Unable to load expected receipt.", error);
+    return null;
+  }
+}
+
+// --- Reporting (dashboard) -------------------------------------------------------------------------------------
+
+function isNullableNumber(value: unknown): value is number | null {
+  return value === null || typeof value === "number";
+}
+
+function isCurrencyAmount(value: unknown): value is CurrencyAmount {
+  return typeof value === "object" && value !== null
+    && "currency" in value && typeof value.currency === "string"
+    && "amount" in value && typeof value.amount === "number";
+}
+
+function isSupplierPerformance(value: unknown): value is SupplierPerformance {
+  return typeof value === "object" && value !== null
+    && "supplierCode" in value && isNullableString(value.supplierCode)
+    && "supplierName" in value && isNullableString(value.supplierName)
+    && "poCount" in value && typeof value.poCount === "number"
+    && "poAmounts" in value && Array.isArray(value.poAmounts) && value.poAmounts.every(isCurrencyAmount)
+    && "onTimeDeliveryRate" in value && isNullableNumber(value.onTimeDeliveryRate)
+    && "fillRate" in value && isNullableNumber(value.fillRate)
+    && "invoiceHoldRate" in value && isNullableNumber(value.invoiceHoldRate)
+    && "avgApprovalLeadTimeHours" in value && isNullableNumber(value.avgApprovalLeadTimeHours)
+    && "asnExceptionRate" in value && isNullableNumber(value.asnExceptionRate);
+}
+
+function isSupplierReport(value: unknown): value is SupplierReport {
+  return typeof value === "object" && value !== null
+    && "from" in value && typeof value.from === "string"
+    && "to" in value && typeof value.to === "string"
+    && "suppliers" in value && Array.isArray(value.suppliers) && value.suppliers.every(isSupplierPerformance)
+    && "totals" in value && isSupplierPerformance(value.totals);
+}
+
+function isStatusCount(value: unknown): value is StatusCount {
+  return typeof value === "object" && value !== null
+    && "status" in value && typeof value.status === "string"
+    && "count" in value && typeof value.count === "number";
+}
+
+function isEdiCount(value: unknown): value is EdiCount {
+  return isStatusCount(value)
+    && "direction" in value && typeof value.direction === "string"
+    && "transactionSet" in value && typeof value.transactionSet === "string";
+}
+
+function isReportSummary(value: unknown): value is ReportSummary {
+  return typeof value === "object" && value !== null
+    && "purchaseOrders" in value && Array.isArray(value.purchaseOrders) && value.purchaseOrders.every(isStatusCount)
+    && "invoices" in value && Array.isArray(value.invoices) && value.invoices.every(isStatusCount)
+    && "ediSince" in value && typeof value.ediSince === "string"
+    && "ediMessages" in value && Array.isArray(value.ediMessages) && value.ediMessages.every(isEdiCount);
+}
+
+/**
+ * Supplier performance for orders dated in [from, to] (both inclusive; backend default: last 90 days).
+ * "invalid_range" for a 400 (from after to, too long, bad date), null on backend failure.
+ */
+export async function fetchSupplierReport(params: { from?: string; to?: string } = {}):
+  Promise<SupplierReport | "invalid_range" | null> {
+  try {
+    const qs = new URLSearchParams();
+    if (params.from?.trim()) qs.set("from", params.from.trim());
+    if (params.to?.trim()) qs.set("to", params.to.trim());
+    const query = qs.toString();
+    const url = query ? `${backend}/api/reports/suppliers?${query}` : `${backend}/api/reports/suppliers`;
+    const res = await fetch(url, {
+      headers: { "X-Demo-User": await getDemoUser() },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.status === 400) return "invalid_range";
+    if (!res.ok) throw new Error(`Report API returned HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    if (!isSupplierReport(data)) {
+      throw new Error("Report API returned an invalid supplier report");
+    }
+    return data;
+  } catch (error) {
+    console.error("Unable to load the supplier report.", error);
+    return null;
+  }
+}
+
+/** Status counts (POs, invoices) and EDI messages of the last 30 days; null on backend failure. */
+export async function fetchReportSummary(): Promise<ReportSummary | null> {
+  try {
+    const res = await fetch(`${backend}/api/reports/summary`, {
+      headers: { "X-Demo-User": await getDemoUser() },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error(`Report API returned HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    if (!isReportSummary(data)) {
+      throw new Error("Report API returned an invalid summary");
+    }
+    return data;
+  } catch (error) {
+    console.error("Unable to load the report summary.", error);
     return null;
   }
 }
