@@ -10,6 +10,8 @@ import java.util.Optional;
 import com.openscm.events.AsnProcessed;
 import com.openscm.events.AsnProcessingFailed;
 import com.openscm.events.AsnReceived;
+import com.openscm.events.ShipmentCancelled;
+import com.openscm.events.ShipmentConfirmed;
 import com.openscm.purchasing.PurchaseOrderQuery;
 import com.openscm.purchasing.PurchaseOrderSnapshot;
 import com.openscm.purchasing.PurchaseOrderStatus;
@@ -32,6 +34,10 @@ class ExpectedReceiptService {
 
     static final String STATUS_OK = "OK";
     static final String STATUS_EXCEPTION = "EXCEPTION";
+    static final String SOURCE_EDI = "EDI";
+    static final String SOURCE_PORTAL = "PORTAL";
+    private static final String EXPECTED = "EXPECTED";
+    private static final String CANCELLED = "CANCELLED";
     private static final int MAX_LIST = 50;
 
     private final ExpectedReceiptMapper mapper;
@@ -83,7 +89,7 @@ class ExpectedReceiptService {
         }
 
         long id = mapper.nextId();
-        mapper.insert(id, event.poNo(), event.shipmentId(), event.shipDate(), event.messageId());
+        mapper.insert(id, event.poNo(), event.shipmentId(), event.shipDate(), event.messageId(), SOURCE_EDI, EXPECTED);
         int exceptions = 0;
         int asnLineNo = 0;
         for (AsnReceived.Line line : event.lines()) {
@@ -97,6 +103,72 @@ class ExpectedReceiptService {
         }
         eventPublisher.publishEvent(new AsnProcessed(
                 event.messageId(), id, event.poNo(), event.shipmentId(), exceptions, event.actor(), Instant.now()));
+    }
+
+    /**
+     * Creates the PORTAL expected receipt for a confirmed shipment: the same header/lines (and the same per-line
+     * checks) as for an inbound EDI 856, with {@code shipment_id} = shipment no and no EDI message. Idempotent: under
+     * the PO row lock an existing row for the PO + shipment no (re-delivered event, or the CANCELLED placeholder of a
+     * cancellation that was processed first) is skipped with an INFO log, so the publication completes.
+     */
+    void createFromShipment(ShipmentConfirmed event) {
+        PurchaseOrderSnapshot po = purchaseOrders.lockForReceipt(event.poNo()).orElse(null);
+        if (po == null) {
+            log.warn("Shipment {} refers to unknown purchase order {}; no expected receipt created",
+                    event.shipmentNo(), event.poNo());
+            return;
+        }
+        if (mapper.countByShipment(event.poNo(), event.shipmentNo()) > 0) {
+            log.info("Expected receipt already exists for shipment {} (PO {}); skipping replayed event",
+                    event.shipmentNo(), event.poNo());
+            return;
+        }
+        if (po.status() != PurchaseOrderStatus.APPROVED && po.status() != PurchaseOrderStatus.PARTIALLY_RECEIVED) {
+            log.warn("Purchase order {} is {}; no expected receipt created for shipment {}",
+                    event.poNo(), po.status(), event.shipmentNo());
+            return;
+        }
+
+        Map<Integer, BigDecimal> claimed = new HashMap<>();
+        for (ReceivedQuantity q : receiptMapper.sumReceivedByPoNo(event.poNo())) {
+            claimed.merge(q.poLineNo(), q.receivedQty(), BigDecimal::add);
+        }
+        for (ReceivedQuantity q : mapper.sumOpenExpectedByPoNo(event.poNo())) {
+            claimed.merge(q.poLineNo(), q.receivedQty(), BigDecimal::add);
+        }
+
+        long id = mapper.nextId();
+        mapper.insert(id, event.poNo(), event.shipmentNo(), event.shipDate(), null, SOURCE_PORTAL, EXPECTED);
+        int lineNo = 0;
+        for (ShipmentConfirmed.Line line : event.lines()) {
+            lineNo++;
+            Resolution r = resolve(po, new AsnReceived.Line(line.poLineNo(), line.itemCode(), line.shippedQty()), claimed);
+            mapper.insertLine(id, lineNo, r.poLineNo, r.itemCode, line.shippedQty(),
+                    r.exceptionCode == null ? STATUS_OK : STATUS_EXCEPTION, r.exceptionCode, r.exceptionDetail);
+        }
+    }
+
+    /**
+     * Cancels the PORTAL expected receipt of a cancelled shipment. When the confirmation has not been processed yet
+     * (both listeners are asynchronous), a CANCELLED placeholder without lines is inserted so the late
+     * {@link #createFromShipment} skips it. Idempotent.
+     */
+    void cancelFromShipment(ShipmentCancelled event) {
+        if (!event.wasConfirmed()) {
+            return;
+        }
+        if (purchaseOrders.lockForReceipt(event.poNo()).isEmpty()) {
+            return;
+        }
+        if (mapper.cancelPortal(event.poNo(), event.shipmentNo()) > 0) {
+            return;
+        }
+        if (mapper.countByShipment(event.poNo(), event.shipmentNo()) == 0) {
+            mapper.insert(mapper.nextId(), event.poNo(), event.shipmentNo(), null, null, SOURCE_PORTAL, CANCELLED);
+        } else {
+            log.info("Expected receipt for shipment {} (PO {}) is not EXPECTED; nothing to cancel",
+                    event.shipmentNo(), event.poNo());
+        }
     }
 
     private record Resolution(Integer poLineNo, String itemCode, String exceptionCode, String exceptionDetail) {

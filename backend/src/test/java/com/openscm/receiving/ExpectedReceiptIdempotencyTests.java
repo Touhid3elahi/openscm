@@ -12,6 +12,8 @@ import java.util.List;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.openscm.events.AsnReceived;
+import com.openscm.events.ShipmentCancelled;
+import com.openscm.events.ShipmentConfirmed;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,6 +70,40 @@ class ExpectedReceiptIdempotencyTests {
 
         assertEquals(1, count("SELECT COUNT(*) FROM expected_receipt WHERE po_no = ?", poNo));
         assertEquals(900_002L, count("SELECT edi_message_id FROM expected_receipt WHERE po_no = ?", poNo));
+    }
+
+    @Test
+    void sameShipmentConfirmedTwiceCreatesOnePortalExpectedReceipt() throws Exception {
+        String poNo = createApprovedPo();
+        ShipmentConfirmed event = new ShipmentConfirmed(800_001L, "SHP-20261206-9001", poNo, "SUP001",
+                LocalDate.of(2026, 12, 6), "supplier1", Instant.now(),
+                List.of(new ShipmentConfirmed.Line(1, "ITM001", new BigDecimal("3"))));
+
+        assertDoesNotThrow(() -> service.createFromShipment(event));
+        assertDoesNotThrow(() -> service.createFromShipment(event));
+
+        assertEquals(1, count("SELECT COUNT(*) FROM expected_receipt WHERE po_no = ? AND source = 'PORTAL' "
+                + "AND shipment_id = 'SHP-20261206-9001' AND edi_message_id IS NULL", poNo));
+        assertEquals(1, count("SELECT COUNT(*) FROM expected_receipt_line er JOIN expected_receipt e "
+                + "ON e.id = er.expected_receipt_id WHERE e.po_no = ?", poNo));
+    }
+
+    @Test
+    void cancellationProcessedBeforeConfirmationLeavesNoOpenExpectedReceipt() throws Exception {
+        String poNo = createApprovedPo();
+        String shipmentNo = "SHP-20261206-9002";
+        ShipmentCancelled cancelled = new ShipmentCancelled(800_002L, shipmentNo, poNo, "SUP001", true, "supplier1",
+                Instant.now());
+        ShipmentConfirmed confirmed = new ShipmentConfirmed(800_002L, shipmentNo, poNo, "SUP001",
+                LocalDate.of(2026, 12, 6), "supplier1", Instant.now(),
+                List.of(new ShipmentConfirmed.Line(1, "ITM001", new BigDecimal("3"))));
+
+        service.cancelFromShipment(cancelled);
+        assertDoesNotThrow(() -> service.createFromShipment(confirmed));
+        assertDoesNotThrow(() -> service.cancelFromShipment(cancelled));
+
+        assertEquals(1, count("SELECT COUNT(*) FROM expected_receipt WHERE po_no = ?", poNo));
+        assertEquals(1, count("SELECT COUNT(*) FROM expected_receipt WHERE po_no = ? AND status = 'CANCELLED'", poNo));
     }
 
     private static AsnReceived event(long messageId, String poNo, String shipmentId) {

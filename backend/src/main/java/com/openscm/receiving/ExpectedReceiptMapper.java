@@ -19,7 +19,9 @@ interface ExpectedReceiptMapper {
             @Param("poNo") String poNo,
             @Param("shipmentId") String shipmentId,
             @Param("shipDate") LocalDate shipDate,
-            @Param("ediMessageId") long ediMessageId);
+            @Param("ediMessageId") Long ediMessageId,
+            @Param("source") String source,
+            @Param("status") String status);
 
     void insertLine(
             @Param("expectedReceiptId") long expectedReceiptId,
@@ -54,6 +56,15 @@ interface ExpectedReceiptMapper {
             @Param("id") long id,
             @Param("grNo") String grNo,
             @Param("actor") String actor);
+
+    /** Expected receipts already created (or cancelled) for this portal shipment. */
+    long countByShipment(@Param("poNo") String poNo, @Param("shipmentNo") String shipmentNo);
+
+    /** EXPECTED -> CANCELLED for a cancelled portal shipment; 0 when there is none or it was already confirmed. */
+    int cancelPortal(@Param("poNo") String poNo, @Param("shipmentNo") String shipmentNo);
+
+    /** Shipment nos of PORTAL expected receipts that a goods receipt already confirmed. */
+    List<String> findConfirmedPortalShipmentNos(@Param("poNo") String poNo);
 
     List<AsnSummary> findAsnSummaries(@Param("poNos") List<String> poNos);
 }

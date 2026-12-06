@@ -56,6 +56,14 @@ class PurchasingExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(SupplierAccessDeniedException.class)
+    ProblemDetail handleSupplierAccess(SupplierAccessDeniedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        problem.setTitle("Purchase Order Change Forbidden");
+        problem.setProperty("code", SupplierAccessDeniedException.CODE);
+        return problem;
+    }
+
     @ExceptionHandler(SelfApprovalNotAllowedException.class)
     ProblemDetail handleSelfApproval(SelfApprovalNotAllowedException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());

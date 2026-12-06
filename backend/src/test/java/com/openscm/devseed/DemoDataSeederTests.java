@@ -40,11 +40,18 @@ class DemoDataSeederTests {
         assertEquals(1, count("SELECT COUNT(*) FROM supplier_invoice WHERE status = 'MATCHED'"));
         assertEquals(1, count("SELECT COUNT(*) FROM supplier_invoice WHERE status = 'ON_HOLD'"));
         await().atMost(Duration.ofSeconds(15)).until(() -> count("SELECT COUNT(*) FROM edi_message") == 3);
+        assertEquals(1, count("SELECT COUNT(*) FROM shipment WHERE status = 'CONFIRMED'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM shipment_package WHERE package_type = 'MASTER'"));
+        assertEquals(2, count("SELECT COUNT(*) FROM shipment_package WHERE package_type = 'MIXED' "
+                + "AND parent_package_id IS NOT NULL"));
+        await().atMost(Duration.ofSeconds(15)).until(() ->
+                count("SELECT COUNT(*) FROM expected_receipt WHERE source = 'PORTAL'") == 1);
 
         seeder.run(new DefaultApplicationArguments());
 
         assertEquals(5, count("SELECT COUNT(*) FROM purchase_order"));
         assertEquals(2, count("SELECT COUNT(*) FROM supplier_invoice"));
+        assertEquals(1, count("SELECT COUNT(*) FROM shipment"));
     }
 
     private int count(String sql) {

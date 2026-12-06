@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.openscm.shipping.ShipmentMapper">
+
+    <sql id="shipmentColumns">
+        id, shipment_no, supplier_code, po_no, ship_to_plant_code, ship_date, carrier, tracking_no, eta, status,
+        receipts_at_confirm, confirmed_by, confirmed_at, cancelled_by, cancelled_at, created_by, created_at,
+        updated_by, updated_at, version
+    </sql>
+
+    <sql id="filterWhere">
+        <where>
+            <if test="supplierCode != null and supplierCode != ''">
+                AND s.supplier_code = #{supplierCode}
+            </if>
+            <if test="poNo != null and poNo != ''">
+                AND s.po_no = #{poNo}
+            </if>
+            <if test="status != null">
+                AND s.status = #{status}
+            </if>
+        </where>
+    </sql>
+
+    <select id="nextShipmentId" resultType="long">
+        SELECT shipment_seq.NEXTVAL FROM DUAL
+    </select>
+
+    <select id="nextShipmentNoSeq" resultType="long">
+        SELECT shipment_no_seq.NEXTVAL FROM DUAL
+    </select>
+
+    <select id="nextPackageId" resultType="long">
+        SELECT shipment_package_seq.NEXTVAL FROM DUAL
+    </select>
+
+    <insert id="insertShipment">
+        INSERT INTO shipment (
+            id, shipment_no, supplier_code, po_no, ship_to_plant_code, ship_date, carrier, tracking_no, eta,
+            status, created_by, updated_by, version
+        ) VALUES (
+            #{id}, #{shipmentNo}, #{supplierCode}, #{poNo}, #{shipToPlantCode}, #{shipDate,jdbcType=DATE},
+            #{carrier,jdbcType=VARCHAR}, #{trackingNo,jdbcType=VARCHAR}, #{eta,jdbcType=DATE},
+            'DRAFT', #{actor}, #{actor}, 0
+        )
+    </insert>
+
+    <insert id="insertPackage">
+        INSERT INTO shipment_package (id, shipment_id, package_no, package_type, parent_package_id, label_print_count)
+        VALUES (#{id}, #{shipmentId}, #{packageNo}, #{packageType}, #{parentPackageId,jdbcType=NUMERIC}, 0)
+    </insert>
+
+    <insert id="insertLine">
+        INSERT INTO shipment_package_line (id, package_id, po_line_no, item_code, qty)
+        VALUES (shipment_package_line_seq.NEXTVAL, #{packageId}, #{poLineNo}, #{itemCode}, #{qty})
+    </insert>
+
+    <select id="findById" resultType="com.openscm.shipping.Shipment">
+        SELECT <include refid="shipmentColumns"/> FROM shipment WHERE id = #{id}
+    </select>
+
+    <select id="findPackages" resultType="com.openscm.shipping.ShipmentPackage">
+        SELECT id, shipment_id, package_no, package_type, parent_package_id, label_print_count
+          FROM shipment_package
+         WHERE shipment_id = #{shipmentId}
+         ORDER BY id
+    </select>
+
+    <select id="findPackage" resultType="com.openscm.shipping.ShipmentPackage">
+        SELECT id, shipment_id, package_no, package_type, parent_package_id, label_print_count
+          FROM shipment_package
+         WHERE id = #{id}
+    </select>
+
+    <select id="findLinesByShipment" resultType="com.openscm.shipping.ShipmentPackageLine">
+        SELECT l.id, l.package_id, l.po_line_no, l.item_code, l.qty
+          FROM shipment_package_line l
+          JOIN shipment_package p ON p.id = l.package_id
+         WHERE p.shipment_id = #{shipmentId}
+         ORDER BY l.package_id, l.po_line_no
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*) FROM shipment s
+        <include refid="filterWhere"/>
+    </select>
+
+    <select id="findAll" resultType="com.openscm.shipping.ShipmentSummary">
+        SELECT s.id, s.shipment_no, s.supplier_code, s.po_no, s.ship_to_plant_code, s.ship_date, s.carrier,
+               s.tracking_no, s.eta, s.status, s.confirmed_by, s.confirmed_at, s.created_at, s.version,
+               (SELECT COUNT(*) FROM shipment_package p WHERE p.shipment_id = s.id) AS package_count,
+               (SELECT COALESCE(SUM(l.qty), 0) FROM shipment_package_line l
+                  JOIN shipment_package p ON p.id = l.package_id
+                 WHERE p.shipment_id = s.id) AS total_qty
+          FROM shipment s
+        <include refid="filterWhere"/>
+         ORDER BY s.id DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{limit} ROWS ONLY
+    </select>
+
+    <select id="findConfirmedQtyByPoNo" resultType="com.openscm.shipping.ShippedQuantity">
+        SELECT s.shipment_no, l.po_line_no, SUM(l.qty) AS qty
+          FROM shipment s
+          JOIN shipment_package p ON p.shipment_id = s.id
+          JOIN shipment_package_line l ON l.package_id = p.id
+         WHERE s.po_no = #{poNo} AND s.status = 'CONFIRMED'
+         GROUP BY s.shipment_no, l.po_line_no
+    </select>
+
+    <update id="updateHeader">
+        UPDATE shipment
+           SET ship_date = #{shipDate,jdbcType=DATE},
+               carrier = #{carrier,jdbcType=VARCHAR},
+               tracking_no = #{trackingNo,jdbcType=VARCHAR},
+               eta = #{eta,jdbcType=DATE},
+               updated_by = #{actor},
+               updated_at = CURRENT_TIMESTAMP,
+               version = version + 1
+         WHERE id = #{id} AND version = #{version} AND status = 'DRAFT'
+    </update>
+
+    <update id="touchDraft">
+        UPDATE shipment
+           SET updated_by = #{actor}, updated_at = CURRENT_TIMESTAMP, version = version + 1
+         WHERE id = #{id} AND version = #{version} AND status = 'DRAFT'
+    </update>
+
+    <update id="confirm">
+        UPDATE shipment
+           SET status = 'CONFIRMED',
+               receipts_at_confirm = #{receiptsAtConfirm},
+               confirmed_by = #{actor},
+               confirmed_at = CURRENT_TIMESTAMP,
+               updated_by = #{actor},
+               updated_at = CURRENT_TIMESTAMP,
+               version = version + 1
+         WHERE id = #{id} AND version = #{version} AND status = 'DRAFT'
+    </update>
+
+    <update id="cancel">
+        UPDATE shipment
+           SET status = 'CANCELLED',
+               cancelled_by = #{actor},
+               cancelled_at = CURRENT_TIMESTAMP,
+               updated_by = #{actor},
+               updated_at = CURRENT_TIMESTAMP,
+               version = version + 1
+         WHERE id = #{id} AND version = #{version} AND status = #{fromStatus}
+    </update>
+
+    <update id="detachChildren">
+        UPDATE shipment_package SET parent_package_id = NULL WHERE parent_package_id = #{parentPackageId}
+    </update>
+
+    <delete id="deletePackage">
+        DELETE FROM shipment_package WHERE id = #{id}
+    </delete>
+
+    <update id="incrementPrintCount">
+        UPDATE shipment_package SET label_print_count = label_print_count + 1 WHERE id = #{id}
+    </update>
+
+    <select id="findPrintCount" resultType="int">
+        SELECT label_print_count FROM shipment_package WHERE id = #{id}
+    </select>
+</mapper>

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { GoodsReceiptSection } from "@/components/receiving/GoodsReceiptSection";
 import { InvoiceSection } from "@/components/invoice/InvoiceSection";
 import { EdiSection } from "@/components/edi/EdiSection";
+import { ShipmentSection } from "@/components/shipping/ShipmentSection";
 import {
   fetchAuditLogs,
   fetchEdiMessages,
@@ -16,6 +17,7 @@ import {
   fetchItems,
   fetchPlants,
   fetchPurchaseOrder,
+  fetchShipments,
   fetchSuppliers,
 } from "@/lib/api";
 import { getDemoUser } from "@/lib/demoUser";
@@ -76,12 +78,13 @@ export default async function PurchaseOrderDetailPage({
   params: Promise<{ poNo: string }>;
 }) {
   const { poNo } = await params;
-  const [order, auditPage, receiptsPage, invoicesPage, ediPage, suppliers, plants, items, lang, demoUser] = await Promise.all([
+  const [order, auditPage, receiptsPage, invoicesPage, ediPage, shipmentsPage, suppliers, plants, items, lang, demoUser] = await Promise.all([
     fetchPurchaseOrder(poNo),
     fetchAuditLogs({ entityType: "PURCHASE_ORDER", entityKey: poNo, size: 50 }),
     fetchGoodsReceipts({ poNo, size: 50 }),
     fetchInvoices({ poNo, size: 50 }),
     fetchEdiMessages({ poNo, size: 50 }),
+    fetchShipments({ poNo, size: 50 }),
     fetchSuppliers(),
     fetchPlants(),
     fetchItems(),
@@ -116,6 +119,12 @@ export default async function PurchaseOrderDetailPage({
             labels={getFormLabels(lang)}
             lang={lang}
             demoUser={demoUser}
+          />
+          <ShipmentSection
+            poNo={order.poNo}
+            status={order.status}
+            shipments={shipmentsPage ? shipmentsPage.content : null}
+            lang={lang}
           />
           <GoodsReceiptSection
             poNo={order.poNo}
