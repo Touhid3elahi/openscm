@@ -486,6 +486,9 @@ export type MatchReason =
   | "SUPPLIER_MISMATCH"
   | "CURRENCY_MISMATCH";
 
+/** MANUAL = entered in the UI/API; EDI = created from an inbound X12 810 (see ediMessageId). */
+export type InvoiceSource = "MANUAL" | "EDI";
+
 export type Invoice = {
   id: number;
   invoiceNo: string;
@@ -505,6 +508,8 @@ export type Invoice = {
   createdBy: string;
   createdAt: string;
   version: number;
+  source: InvoiceSource;
+  ediMessageId: number | null;
 };
 
 export type InvoiceLine = {
@@ -593,7 +598,9 @@ function isInvoice(value: unknown): value is Invoice {
     && "rejectComment" in value && (value.rejectComment === null || typeof value.rejectComment === "string")
     && "createdBy" in value && typeof value.createdBy === "string"
     && "createdAt" in value && typeof value.createdAt === "string"
-    && "version" in value && typeof value.version === "number";
+    && "version" in value && typeof value.version === "number"
+    && "source" in value && (value.source === "MANUAL" || value.source === "EDI")
+    && "ediMessageId" in value && (value.ediMessageId === null || typeof value.ediMessageId === "number");
 }
 
 function isInvoiceLine(value: unknown): value is InvoiceLine {
@@ -745,6 +752,11 @@ export type EdiMessage = {
   createdAt: string;
   shipmentId: string | null;
   errorText: string | null;
+  /** Inbound 810 only: invoice number and supplier code read from the file. */
+  invoiceNo: string | null;
+  supplierCode: string | null;
+  /** Inbound 810 only: the supplier invoice created from it (set once the invoice listener has run). */
+  invoiceId: number | null;
 };
 
 export type EdiMessagePage = {
@@ -770,7 +782,10 @@ function isEdiMessage(value: unknown): value is EdiMessage {
     && "status" in value && isEdiMessageStatus(value.status)
     && "createdAt" in value && typeof value.createdAt === "string"
     && "shipmentId" in value && (value.shipmentId === null || typeof value.shipmentId === "string")
-    && "errorText" in value && (value.errorText === null || typeof value.errorText === "string");
+    && "errorText" in value && (value.errorText === null || typeof value.errorText === "string")
+    && "invoiceNo" in value && (value.invoiceNo === null || typeof value.invoiceNo === "string")
+    && "supplierCode" in value && (value.supplierCode === null || typeof value.supplierCode === "string")
+    && "invoiceId" in value && (value.invoiceId === null || typeof value.invoiceId === "number");
 }
 
 function isEdiMessagePage(value: unknown): value is EdiMessagePage {
@@ -848,10 +863,33 @@ export type ParsedAsn = {
   lines: ParsedAsnLine[];
 };
 
+export type ParsedInvoiceLine = {
+  position: number;
+  poLineNo: number;
+  quantity: number;
+  unitOfMeasure: string;
+  unitPrice: number;
+  buyerPart: string | null;
+};
+
+/** Parsed view of an inbound 810; currency is null when the file had no CUR segment (PO currency applies). */
+export type ParsedInvoice = {
+  invoiceNo: string | null;
+  invoiceDate: string | null;
+  poNo: string | null;
+  supplierCode: string | null;
+  currency: string | null;
+  totalAmount: number | null;
+  lines: ParsedInvoiceLine[];
+};
+
 export type EdiMessageDetail = {
   message: EdiMessage;
   errors: string[];
+  /** Inbound 856 only. */
   parsed: ParsedAsn | null;
+  /** Inbound 810 only. */
+  parsedInvoice: ParsedInvoice | null;
 };
 
 function isParsedAsnLine(value: unknown): value is ParsedAsnLine {
@@ -870,11 +908,37 @@ function isParsedAsn(value: unknown): value is ParsedAsn {
     && "lines" in value && Array.isArray(value.lines) && value.lines.every(isParsedAsnLine);
 }
 
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+function isParsedInvoiceLine(value: unknown): value is ParsedInvoiceLine {
+  return typeof value === "object" && value !== null
+    && "position" in value && typeof value.position === "number"
+    && "poLineNo" in value && typeof value.poLineNo === "number"
+    && "quantity" in value && typeof value.quantity === "number"
+    && "unitOfMeasure" in value && typeof value.unitOfMeasure === "string"
+    && "unitPrice" in value && typeof value.unitPrice === "number"
+    && "buyerPart" in value && isNullableString(value.buyerPart);
+}
+
+function isParsedInvoice(value: unknown): value is ParsedInvoice {
+  return typeof value === "object" && value !== null
+    && "invoiceNo" in value && isNullableString(value.invoiceNo)
+    && "invoiceDate" in value && isNullableString(value.invoiceDate)
+    && "poNo" in value && isNullableString(value.poNo)
+    && "supplierCode" in value && isNullableString(value.supplierCode)
+    && "currency" in value && isNullableString(value.currency)
+    && "totalAmount" in value && (value.totalAmount === null || typeof value.totalAmount === "number")
+    && "lines" in value && Array.isArray(value.lines) && value.lines.every(isParsedInvoiceLine);
+}
+
 function isEdiMessageDetail(value: unknown): value is EdiMessageDetail {
   return typeof value === "object" && value !== null
     && "message" in value && isEdiMessage(value.message)
     && "errors" in value && Array.isArray(value.errors) && value.errors.every((e) => typeof e === "string")
-    && "parsed" in value && (value.parsed === null || isParsedAsn(value.parsed));
+    && "parsed" in value && (value.parsed === null || isParsedAsn(value.parsed))
+    && "parsedInvoice" in value && (value.parsedInvoice === null || isParsedInvoice(value.parsedInvoice));
 }
 
 /** One EDI message with errors and parsed view; "not_found" for 404, null on backend failure. */

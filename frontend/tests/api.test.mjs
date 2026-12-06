@@ -39,6 +39,8 @@ test("loads invoices, invoice detail with match lines, and billing progress", as
     createdBy: "buyer1",
     createdAt: "2026-11-21T00:00:00",
     version: 1,
+    source: "MANUAL",
+    ediMessageId: null,
   };
   const detail = {
     ...invoice,
@@ -345,6 +347,9 @@ test("loads EDI messages with filters and raw X12 text", async (t) => {
     createdAt: "2026-11-18T09:30:00",
     shipmentId: null,
     errorText: null,
+    invoiceNo: null,
+    supplierCode: null,
+    invoiceId: null,
   };
   const page = { content: [message], page: 0, size: 20, totalElements: 1, totalPages: 1 };
   const urls = [];
@@ -383,6 +388,9 @@ test("loads inbound 856 message detail and expected receipts", async (t) => {
     createdAt: "2026-11-20T10:15:00",
     shipmentId: "SHIP-0001",
     errorText: "SE01 segment count is '9'",
+    invoiceNo: null,
+    supplierCode: null,
+    invoiceId: null,
   };
   const detail = {
     message,
@@ -393,6 +401,7 @@ test("loads inbound 856 message detail and expected receipts", async (t) => {
       poNo: "PO-2026-000001",
       lines: [{ position: 1, poLineNo: 1, itemCode: "ITM001", shippedQty: 10 }],
     },
+    parsedInvoice: null,
   };
   const urls = [];
   const fetchMock = t.mock.method(globalThis, "fetch", async (url) => {
@@ -459,4 +468,72 @@ test("loads inbound 856 message detail and expected receipts", async (t) => {
   t.mock.method(console, "error", () => {});
   fetchMock.mock.mockImplementation(async () => Response.json([{ ...expected, status: "LOST" }]));
   assert.equal(await fetchExpectedReceipts(), null);
+});
+
+test("loads inbound 810 message detail with parsed invoice and the EDI invoice source", async (t) => {
+  const detail = {
+    message: {
+      id: 12,
+      direction: "IN",
+      transactionSet: "810",
+      poNo: "PO-2026-000001",
+      controlNumber: "000000021",
+      status: "PROCESSED",
+      createdAt: "2026-11-25T09:30:00",
+      shipmentId: null,
+      errorText: null,
+      invoiceNo: "INV-0001",
+      supplierCode: "SUP001",
+      invoiceId: 7,
+    },
+    errors: [],
+    parsed: null,
+    parsedInvoice: {
+      invoiceNo: "INV-0001",
+      invoiceDate: "2026-11-25",
+      poNo: "PO-2026-000001",
+      supplierCode: "SUP001",
+      currency: null,
+      totalAmount: 1400,
+      lines: [{ position: 1, poLineNo: 1, quantity: 10, unitOfMeasure: "PC", unitPrice: 100, buyerPart: "ITM001" }],
+    },
+  };
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => Response.json(detail));
+  assert.deepEqual(await fetchEdiMessageDetail("12"), detail);
+
+  t.mock.method(console, "error", () => {});
+  fetchMock.mock.mockImplementation(async () => Response.json({
+    ...detail,
+    parsedInvoice: { ...detail.parsedInvoice, lines: [{ ...detail.parsedInvoice.lines[0], poLineNo: "1" }] },
+  }));
+  assert.equal(await fetchEdiMessageDetail("12"), null);
+
+  const invoice = {
+    id: 7,
+    invoiceNo: "INV-0001",
+    supplierCode: "SUP001",
+    poNo: "PO-2026-000001",
+    invoiceDate: "2026-11-25",
+    currency: "JPY",
+    totalAmount: 1400,
+    status: "MATCHED",
+    matchedAt: "2026-11-25T09:30:01",
+    approvedBy: null,
+    approvedAt: null,
+    releaseComment: null,
+    rejectedBy: null,
+    rejectedAt: null,
+    rejectComment: null,
+    createdBy: "buyer1",
+    createdAt: "2026-11-25T09:30:01",
+    version: 1,
+    source: "EDI",
+    ediMessageId: 12,
+    lines: [],
+    match: null,
+  };
+  fetchMock.mock.mockImplementation(async () => Response.json(invoice));
+  assert.deepEqual(await fetchInvoice("7"), invoice);
+  fetchMock.mock.mockImplementation(async () => Response.json({ ...invoice, source: "FAX" }));
+  assert.equal(await fetchInvoice("7"), null);
 });

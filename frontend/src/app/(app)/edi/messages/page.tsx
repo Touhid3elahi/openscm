@@ -18,6 +18,7 @@ type SearchParams = {
 const TRANSACTION_SETS = [
   ["850", "purchaseOrderEdi850"],
   ["856", "asnShipNotice856"],
+  ["810", "invoiceEdi810"],
 ] as const;
 
 function buildPageHref(poNo: string, type: string, page: number): string {
@@ -55,13 +56,13 @@ export default async function EdiMessagesPage({
       <EdiUploadForm
         demoUser={demoUser}
         labels={{
-          title: t("uploadAsn", lang),
-          hint: t("uploadAsnHint", lang),
-          upload: t("uploadAsn", lang),
+          title: t("uploadEdiFile", lang),
+          hint: t("uploadEdiFileHint", lang),
+          upload: t("uploadEdiFile", lang),
           uploading: t("uploading", lang),
           chooseFile: t("chooseFile", lang),
-          accepted: t("asnAccepted", lang),
-          rejected: t("asnRejected", lang),
+          accepted: t("ediFileAccepted", lang),
+          rejected: t("ediFileRejected", lang),
           details: t("details", lang),
           refresh: t("refresh", lang),
         }}

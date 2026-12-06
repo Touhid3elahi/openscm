@@ -22,7 +22,7 @@ type Outcome =
   | { kind: "accepted"; messageId: number }
   | { kind: "rejected"; messageId: number | null; detail: string; errors: string[] };
 
-/** Uploads an X12 856 file to POST /api/edi/inbound (multipart) and lists any validation errors. */
+/** Uploads an X12 856 or 810 file to POST /api/edi/inbound (multipart) and lists any validation errors. */
 export function EdiUploadForm({ labels, demoUser }: { labels: EdiUploadFormLabels; demoUser: DemoUser }) {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);

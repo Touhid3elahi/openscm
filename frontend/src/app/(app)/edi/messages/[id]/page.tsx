@@ -42,8 +42,9 @@ export default async function EdiMessageDetailPage({ params }: { params: Promise
     );
   }
 
-  const { message, errors, parsed } = detail;
+  const { message, errors, parsed, parsedInvoice } = detail;
   const isAsn = message.direction === "IN" && message.transactionSet === "856";
+  const isInvoice = message.direction === "IN" && message.transactionSet === "810";
   let expected: ExpectedReceipt | null = null;
   if (isAsn && message.status === "PROCESSED" && message.poNo) {
     const receipts = await fetchExpectedReceipts({ poNo: message.poNo });
@@ -62,7 +63,14 @@ export default async function EdiMessageDetailPage({ params }: { params: Promise
         <Field label={t("status", lang)} value={t(STATUS_LABEL[message.status], lang)} />
         <Field label={t("controlNumber", lang)} value={message.controlNumber ?? "-"} mono />
         <Field label={t("poNo", lang)} value={message.poNo ?? "-"} mono />
-        <Field label={t("shipmentId", lang)} value={message.shipmentId ?? "-"} mono />
+        {isInvoice ? (
+          <>
+            <Field label={t("invoiceNo", lang)} value={message.invoiceNo ?? "-"} mono />
+            <Field label={t("supplierCode", lang)} value={message.supplierCode ?? "-"} mono />
+          </>
+        ) : (
+          <Field label={t("shipmentId", lang)} value={message.shipmentId ?? "-"} mono />
+        )}
         <Field label={t("createdAt", lang)} value={message.createdAt.replace("T", " ")} />
         <div>
           <Button asChild variant="outline" size="sm">
@@ -119,6 +127,73 @@ export default async function EdiMessageDetailPage({ params }: { params: Promise
             </p>
           )}
         </div>
+      )}
+
+      {isInvoice && (
+        <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">
+          <h2 className="text-base font-semibold text-slate-800">{t("parsedView", lang)}</h2>
+          {parsedInvoice === null || parsedInvoice.lines.length === 0 ? (
+            <p className="text-sm text-slate-500">{t("noParsedData", lang)}</p>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                <Field label={t("invoiceNo", lang)} value={parsedInvoice.invoiceNo ?? "-"} mono />
+                <Field label={t("invoiceDate", lang)} value={parsedInvoice.invoiceDate ?? "-"} />
+                <Field label={t("poNo", lang)} value={parsedInvoice.poNo ?? "-"} mono />
+                <Field
+                  label={t("totalAmount", lang)}
+                  value={
+                    parsedInvoice.totalAmount === null
+                      ? "-"
+                      : `${parsedInvoice.totalAmount.toLocaleString("en-US")} ${
+                          parsedInvoice.currency ?? t("currencyFromPo", lang)
+                        }`
+                  }
+                  mono
+                />
+              </div>
+              <div className="overflow-x-auto rounded border border-slate-200">
+                <table className="w-full min-w-[36rem] text-sm">
+                  <thead className="bg-slate-100 text-left text-slate-600">
+                    <tr>
+                      <th className="px-3 py-2">{t("invoiceLine", lang)}</th>
+                      <th className="px-3 py-2">{t("lineNo", lang)}</th>
+                      <th className="px-3 py-2">{t("buyerPart", lang)}</th>
+                      <th className="px-3 py-2 text-right">{t("quantity", lang)}</th>
+                      <th className="px-3 py-2">{t("unitOfMeasure", lang)}</th>
+                      <th className="px-3 py-2 text-right">{t("unitPrice", lang)}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {parsedInvoice.lines.map((l) => (
+                      <tr key={l.position} className="border-t border-slate-100">
+                        <td className="px-3 py-2">{l.position}</td>
+                        <td className="px-3 py-2">{l.poLineNo}</td>
+                        <td className="px-3 py-2 font-mono">{l.buyerPart ?? "-"}</td>
+                        <td className="px-3 py-2 text-right font-mono">{l.quantity}</td>
+                        <td className="px-3 py-2">{l.unitOfMeasure}</td>
+                        <td className="px-3 py-2 text-right font-mono">{l.unitPrice}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+          {message.invoiceId !== null && (
+            <Button asChild size="sm" className="bg-blue-800 text-white hover:bg-blue-900">
+              <Link href={`/invoices/${message.invoiceId}`}>
+                {t("createdInvoice", lang)} #{message.invoiceId}
+              </Link>
+            </Button>
+          )}
+        </div>
+      )}
+
+      {isInvoice && message.status === "RECEIVED" && (
+        <p className="rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          {t("invoicePending", lang)}
+        </p>
       )}
 
       {isAsn && message.status === "RECEIVED" && (
